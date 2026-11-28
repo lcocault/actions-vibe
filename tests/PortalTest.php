@@ -12,6 +12,7 @@ use App\Task\ProjectRepository;
 use App\Task\TaskRepository;
 use App\Web\Portal;
 use App\Web\Session;
+use App\Web\View;
 
 $failures = 0;
 function check(string $name, bool $ok): void
@@ -66,6 +67,10 @@ check('liste affiche les indicateurs de catégorie, importance et statut', str_c
     && str_contains($default, 'class="badge st-en_cours">En cours</span>'));
 check('liste distingue les échéances dépassées et du jour', str_contains($default, 'class="opt overdue"')
     && str_contains($default, 'class="opt due-today"'));
+check('échéances futures, absentes ou terminées restent neutres',
+    View::dueDateClass(['status' => 'a_faire', 'due_date' => date('Y-m-d', strtotime('+1 day'))]) === ''
+    && View::dueDateClass(['status' => 'a_faire', 'due_date' => null]) === ''
+    && View::dueDateClass(['status' => 'terminee', 'due_date' => date('Y-m-d')]) === '');
 
 $inProgress = $portal->handle('GET', '/', ['status' => 'en_cours'])['body'];
 check('la liste en cours ne montre que les tâches en cours', str_contains($inProgress, '<a href="/tasks/2">En cours</a>') && !str_contains($inProgress, '<a href="/tasks/1">À faire</a>') && !str_contains($inProgress, '<a href="/tasks/3">Terminée</a>'));
