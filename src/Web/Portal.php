@@ -91,13 +91,14 @@ final class Portal
                 default => $this->notAllowed(),
             };
         }
-        if (preg_match('#^/tasks/(\d+)(?:/(edit|status|delete))?$#', $path, $m)) {
+        if (preg_match('#^/tasks/(\d+)(?:/(edit|status|schedule|delete))?$#', $path, $m)) {
             $id = (int) $m[1];
             return match ([$method, $m[2] ?? '']) {
                 ['GET', ''] => $this->show($id),
                 ['GET', 'edit'] => $this->edit($id),
                 ['POST', ''] => $this->save($id, $post),
                 ['POST', 'status'] => $this->changeStatus($id, $post),
+                ['POST', 'schedule'] => $this->schedule($id, $post),
                 ['POST', 'delete'] => $this->delete($id),
                 default => $this->notAllowed(),
             };
@@ -245,6 +246,56 @@ final class Portal
         }
         $back = $post['back'] ?? '';
         return $this->redirect($back === 'list' ? '/' : "/tasks/$id");
+    }
+
+    /** @param array<string,mixed> $post */
+    private function schedule(int $id, array $post): array
+    {
+        $start = $post['scheduled_start'] ?? '';
+        $end = $post['scheduled_end'] ?? '';
+        $values = [
+            'scheduled_start' => is_string($start) ? $start : '',
+            'scheduled_end' => is_string($end) ? $end : '',
+        ];
+        $r = $this->call('PATCH', "/api/tasks/$id", [
+            'status' => 'scheduled',
+            'scheduled_start' => $this->scheduleInstant($start),
+            'scheduled_end' => $this->scheduleInstant($end),
+        ]);
+        if ($r['status'] === 404) {
+            return $this->missing();
+        }
+        if ($r['status'] >= 400) {
+            $task = $this->load($id);
+            return $task === null
+                ? $this->missing()
+                : $this->page(422, $task['title'], 'show', [
+                    'task' => $task,
+                    'scheduleErrors' => $this->errors($r),
+                    'scheduleValues' => $values,
+                ]);
+        }
+        $this->session->flash('Tâche planifiée.');
+        return $this->redirect("/tasks/$id");
+    }
+
+    private function scheduleInstant(mixed $value): mixed
+    {
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/D', $value)) {
+            return $value;
+        }
+        $local = strlen($value) === 16 ? $value . ':00' : $value;
+        $date = \DateTimeImmutable::createFromFormat(
+            '!Y-m-d\TH:i:s',
+            $local,
+            new \DateTimeZone('Europe/Paris'),
+        );
+        $errors = \DateTimeImmutable::getLastErrors();
+        if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $date->format('Y-m-d\TH:i:s') !== $local) {
+            return $value;
+        }
+        return $date->format('Y-m-d\TH:i:sP');
     }
 
     private function delete(int $id): array

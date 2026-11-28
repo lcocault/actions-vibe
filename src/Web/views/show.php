@@ -30,6 +30,12 @@
         <?php endif; ?>
     </dd>
 </dl>
+<?php foreach (($scheduleErrors ?? []) as $error): ?>
+    <p class="flash flash-error"><?= View::h($error) ?></p>
+<?php endforeach; ?>
+<?php if (in_array($task['status'], ['todo', 'a_faire', 'scheduled'], true)): ?>
+    <?php require __DIR__ . '/_schedule_form.php'; ?>
+<?php endif; ?>
 <div class="actions">
     <?php $back = 'show'; require __DIR__ . '/_status_form.php'; ?>
     <a class="btn-small" href="/tasks/<?= (int) $task['id'] ?>/edit">Modifier</a>
