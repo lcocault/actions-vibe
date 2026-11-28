@@ -14,6 +14,7 @@
         <a href="/">Actions</a>
         <a href="/?status=en_cours">En cours</a>
         <a href="/matrix">Matrice globale</a>
+        <a href="/agenda">Agenda</a>
         <a href="/projects">Projets</a>
         <a class="btn" href="/tasks/new">+ Nouvelle tâche</a>
         <form class="inline" method="post" action="/logout">

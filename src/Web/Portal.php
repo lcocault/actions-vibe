@@ -6,8 +6,11 @@ namespace App\Web;
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
+use App\Agenda\ReservedSlotRepository;
 use App\Auth;
 use App\Task\Eisenhower;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Portail web : pages HTML rendues côté serveur, s'appuyant sur `TaskApi` en mémoire
@@ -23,6 +26,7 @@ final class Portal
         private readonly ProjectApi $projectApi,
         private readonly Session $session,
         private readonly ?Auth $auth = null,
+        private readonly ?ReservedSlotRepository $reservedSlots = null,
     )
     {
     }
@@ -64,6 +68,9 @@ final class Portal
         }
         if ($path === '/matrix') {
             return $method === 'GET' ? $this->globalMatrix($query) : $this->notAllowed();
+        }
+        if ($path === '/agenda') {
+            return $method === 'GET' ? $this->agenda($query) : $this->notAllowed();
         }
         if ($path === '/tasks/new') {
             return $method === 'GET' ? $this->form(null, [], []) : $this->notAllowed();
@@ -175,6 +182,95 @@ final class Portal
         return $this->page(200, 'Matrice globale', 'matrix', [
             'matrix' => $matrix,
             'selection' => $selection,
+        ]);
+    }
+
+    /** @param array<string,mixed> $query */
+    private function agenda(array $query): array
+    {
+        $zone = new DateTimeZone('Europe/Paris');
+        $week = is_string($query['semaine'] ?? null) && preg_match('/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/D', $query['semaine'])
+            ? $query['semaine']
+            : (new DateTimeImmutable('now', $zone))->format('o-\WW');
+        $monday = DateTimeImmutable::createFromFormat('!o-\WW-N', $week . '-1', $zone);
+        $errors = DateTimeImmutable::getLastErrors();
+        if ($monday === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $monday->format('o-\WW') !== $week) {
+            $week = (new DateTimeImmutable('now', $zone))->format('o-\WW');
+            $monday = DateTimeImmutable::createFromFormat('!o-\WW-N', $week . '-1', $zone);
+        }
+        $nextMonday = $monday->modify('+7 days');
+        $previousWeek = $monday->modify('-7 days')->format('o-\WW');
+        $nextWeek = $nextMonday->format('o-\WW');
+        $periodStart = $monday->setTimezone(new DateTimeZone('UTC'));
+        $periodEnd = $nextMonday->setTimezone(new DateTimeZone('UTC'));
+
+        $tasks = array_values(array_filter(
+            $this->api->handle('GET', '/api/tasks', ['status' => 'scheduled'])['body']['data'] ?? [],
+            static function (array $task) use ($periodStart, $periodEnd): bool {
+                if ($task['scheduled_start'] === null || $task['scheduled_end'] === null) {
+                    return false;
+                }
+                $start = new DateTimeImmutable($task['scheduled_start']);
+                $end = new DateTimeImmutable($task['scheduled_end']);
+                return $start < $periodEnd && $end > $periodStart;
+            },
+        ));
+        $meetings = $this->reservedSlots?->findAll($periodStart, $periodEnd) ?? [];
+        $meetingItems = array_map(static fn(\App\Agenda\ReservedSlot $slot): array => [
+            'kind' => 'meeting',
+            'id' => $slot->id,
+            'title' => $slot->title,
+            'category' => $slot->category->value,
+            'starts_at' => $slot->toArray()['starts_at'],
+            'ends_at' => $slot->toArray()['ends_at'],
+            'conflict' => false,
+        ], $meetings);
+        foreach ($meetingItems as &$meeting) {
+            foreach ($tasks as $task) {
+                if ($task['scheduled_start'] < $meeting['ends_at'] && $task['scheduled_end'] > $meeting['starts_at']) {
+                    $meeting['conflict'] = true;
+                    break;
+                }
+            }
+        }
+        unset($meeting);
+
+        $days = [];
+        for ($i = 0; $i < 7; $i++) {
+            $dayStart = $monday->modify("+$i days");
+            $dayEnd = $dayStart->modify('+1 day');
+            $items = [];
+            foreach ($tasks as $task) {
+                $start = new DateTimeImmutable($task['scheduled_start']);
+                $end = new DateTimeImmutable($task['scheduled_end']);
+                if ($start < $dayEnd && $end > $dayStart) {
+                    $task['kind'] = 'task';
+                    $task['conflict'] = false;
+                    foreach ($meetingItems as $meeting) {
+                        if ($start < new DateTimeImmutable($meeting['ends_at']) && $end > new DateTimeImmutable($meeting['starts_at'])) {
+                            $task['conflict'] = true;
+                            break;
+                        }
+                    }
+                    $items[] = $task;
+                }
+            }
+            foreach ($meetingItems as $meeting) {
+                if (new DateTimeImmutable($meeting['starts_at']) < $dayEnd && new DateTimeImmutable($meeting['ends_at']) > $dayStart) {
+                    $items[] = $meeting;
+                }
+            }
+            usort($items, static fn(array $a, array $b): int => strcmp($a['starts_at'] ?? $a['scheduled_start'], $b['starts_at'] ?? $b['scheduled_start']));
+            $days[] = ['date' => $dayStart, 'items' => $items];
+        }
+
+        return $this->page(200, 'Agenda — semaine ' . $week, 'agenda', [
+            'week' => $week,
+            'previousWeek' => $previousWeek,
+            'nextWeek' => $nextWeek,
+            'todayWeek' => (new DateTimeImmutable('now', $zone))->format('o-\WW'),
+            'days' => $days,
+            'hasItems' => $tasks !== [] || $meetingItems !== [],
         ]);
     }
 

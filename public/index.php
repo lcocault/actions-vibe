@@ -95,6 +95,7 @@ $portal = new Portal(
     new ProjectApi($projects),
     new Session($auth->sessionTtl()),
     $auth,
+    new ReservedSlotRepository($pdo),
 );
 $response = $portal->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_GET, $_POST);
 http_response_code($response['status']);
