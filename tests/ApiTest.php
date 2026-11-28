@@ -40,25 +40,54 @@ function call(string $method, string $path, mixed $body = null, ?string $raw = n
     return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true), $headers];
 }
 
-function callWithoutAuthentication(): array
+function callWithoutAuthentication(string $path = '/api/tasks'): array
 {
     global $base;
     $ctx = stream_context_create(['http' => ['method' => 'GET', 'ignore_errors' => true]]);
-    $text = file_get_contents($base . '/api/tasks', false, $ctx);
+    $text = file_get_contents($base . $path, false, $ctx);
     preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
     return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true)];
 }
 
 [$s, $b] = callWithoutAuthentication();
 check('API sans jeton -> 401', $s === 401 && ($b['error']['code'] ?? '') === 'unauthorized');
+[$s, $b] = callWithoutAuthentication('/api/v1/reserved-slots?start=2026-11-28T00%3A00%3A00Z&end=2026-11-29T00%3A00%3A00Z');
+check('créneaux REST sans jeton -> 401', $s === 401 && ($b['error']['code'] ?? '') === 'unauthorized');
 $ctx = stream_context_create(['http' => [
     'method' => 'GET',
     'header' => 'Authorization: ' . 'Bear' . 'er invalid-token',
     'ignore_errors' => true,
 ]]);
-$text = file_get_contents($base . '/api/tasks', false, $ctx);
+$text = file_get_contents($base . '/api/v1/reserved-slots?start=2026-11-28T00%3A00%3A00Z&end=2026-11-29T00%3A00%3A00Z', false, $ctx);
 preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
-check('API avec jeton invalide -> 401', (int) ($m[1] ?? 0) === 401);
+check('créneaux REST avec jeton invalide -> 401', (int) ($m[1] ?? 0) === 401);
+
+$slotId = 'api-test-' . bin2hex(random_bytes(4));
+$slot = [
+    'title' => 'Réunion API test',
+    'starts_at' => '2026-11-28T09:00:00Z',
+    'ends_at' => '2026-11-28T10:00:00Z',
+    'category' => 'Pro',
+    'external_id' => $slotId,
+];
+[$s, $b, $h] = call('POST', '/api/v1/reserved-slots', $slot);
+check('upsert de créneau REST (201, outcome et Location)', $s === 201
+    && $b['outcome'] === 'created'
+    && $b['data']['external_id'] === $slotId
+    && ($h['location'] ?? '') === '/api/v1/reserved-slots/Pro/' . rawurlencode($slotId));
+[$s, $b] = call('POST', '/api/v1/reserved-slots/batch', ['items' => [
+    array_replace($slot, ['external_id' => $slotId . '-valid']),
+    array_replace($slot, ['external_id' => $slotId . '-invalid', 'ends_at' => 'invalid']),
+]]);
+check('import REST conserve les éléments valides du lot', $s === 200
+    && array_column($b['data'], 'status') === ['created', 'rejected']
+    && isset($b['data'][1]['error']['details']['ends_at']));
+[$s, $b] = call('GET', '/api/v1/reserved-slots?start=2026-11-28T00%3A00%3A00Z&end=2026-11-29T00%3A00%3A00Z&category=Pro');
+check('liste REST filtrée par période et catégorie', $s === 200
+    && in_array($slotId, array_column($b['data'], 'external_id'), true));
+[$s] = call('DELETE', '/api/v1/reserved-slots/Pro/' . rawurlencode($slotId));
+check('suppression unitaire REST', $s === 204);
+call('DELETE', '/api/v1/reserved-slots/Pro/' . rawurlencode($slotId . '-valid'));
 
 [$s, $b, $h] = call('POST', '/api/tasks', ['title' => 'Prérequis', 'category' => 'Pro']);
 $a = $b['data']['id'] ?? 0;

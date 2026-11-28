@@ -5,7 +5,9 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Api\ProjectApi;
+use App\Api\ReservedSlotApi;
 use App\Api\TaskApi;
+use App\Agenda\ReservedSlotRepository;
 use App\Auth;
 use App\Database;
 use App\Mcp\McpServer;
@@ -29,9 +31,11 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     try {
         $pdo = Database::connection();
         $projects = new ProjectRepository($pdo);
-        $api = str_starts_with($path . '/', '/api/projects/')
-            ? new ProjectApi($projects)
-            : new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects);
+        $api = str_starts_with($path . '/', '/api/v1/reserved-slots')
+            ? new ReservedSlotApi(new ReservedSlotRepository($pdo))
+            : (str_starts_with($path . '/', '/api/projects/')
+                ? new ProjectApi($projects)
+                : new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects));
         $response = $api->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_GET, (string) file_get_contents('php://input'));
     } catch (Throwable $e) {
         error_log((string) $e);
@@ -59,7 +63,11 @@ if ($path === '/mcp' || $path === '/mcp/') {
     try {
         $pdo = Database::connection();
         $projects = new ProjectRepository($pdo);
-        $mcp = new McpServer(new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects), new ProjectApi($projects));
+        $mcp = new McpServer(
+            new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
+            new ProjectApi($projects),
+            new ReservedSlotApi(new ReservedSlotRepository($pdo)),
+        );
         $response = $mcp->handle($_SERVER['REQUEST_METHOD'] ?? 'POST', (string) file_get_contents('php://input'));
     } catch (Throwable $e) {
         error_log((string) $e);

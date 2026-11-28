@@ -30,6 +30,13 @@ final class ReservedSlotRepository
         return ReservedSlot::fromRow($stmt->fetch());
     }
 
+    public function exists(Category $category, string $externalId): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT 1 FROM reserved_slot WHERE category = ? AND external_id = ?');
+        $stmt->execute([$category->value, $externalId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function delete(Category $category, string $externalId): void
     {
         $stmt = $this->pdo->prepare('DELETE FROM reserved_slot WHERE category = ? AND external_id = ?');

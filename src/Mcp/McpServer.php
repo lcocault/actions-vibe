@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Mcp;
 
 use App\Api\ProjectApi;
+use App\Api\ReservedSlotApi;
 use App\Api\TaskApi;
 use JsonException;
 
 /**
- * Serveur MCP (transport « Streamable HTTP », JSON-RPC 2.0) exposant les tâches comme outils.
- * Indépendant de HTTP/SAPI, comme `TaskApi` qu'il réutilise en mémoire : `handle()` reçoit la méthode
+ * Serveur MCP (transport « Streamable HTTP », JSON-RPC 2.0) exposant tâches, projets et créneaux réservés.
+ * Indépendant de HTTP/SAPI, comme les API qu'il réutilise en mémoire : `handle()` reçoit la méthode
  * HTTP et le corps brut, et retourne `{status, headers, body}` (body = chaîne JSON ou null).
  */
 final class McpServer
@@ -22,8 +23,11 @@ final class McpServer
     private const METHOD_NOT_FOUND = -32601;
     private const INVALID_PARAMS = -32602;
 
-    public function __construct(private readonly TaskApi $api, private readonly ProjectApi $projectApi)
-    {
+    public function __construct(
+        private readonly TaskApi $api,
+        private readonly ProjectApi $projectApi,
+        private readonly ReservedSlotApi $reservedSlotApi,
+    ) {
     }
 
     /** @return array{status:int,headers:array<string,string>,body:?string} */
@@ -107,7 +111,7 @@ final class McpServer
             'protocolVersion' => $version,
             'capabilities' => ['tools' => ['listChanged' => false]],
             'serverInfo' => ['name' => 'actions-vibe', 'version' => '1.0.0'],
-            'instructions' => 'Gestion de tâches avec prérequis, statuts et périodicité, rattachées à des projets Pro/Perso (la catégorie d\'une tâche est celle de son projet).',
+            'instructions' => 'Gestion de tâches et de créneaux réservés. Les créneaux représentent des réunions, identifiées par leur catégorie et leur identifiant externe ; leurs heures doivent inclure un fuseau horaire.',
         ];
     }
 
@@ -133,6 +137,15 @@ final class McpServer
                 'details' => ['id' => 'Identifiant requis (entier positif).'],
             ]], true));
         }
+        if ($name === 'delete_reserved_slot'
+            && (!is_string($args['category'] ?? null) || !is_string($args['external_id'] ?? null))
+        ) {
+            return $this->success($id, $this->toolResult(['error' => [
+                'code' => 'validation_failed',
+                'message' => 'Données invalides.',
+                'details' => ['category' => 'La catégorie et l’identifiant externe sont obligatoires.'],
+            ]], true));
+        }
 
         $response = match ($name) {
             'list_tasks' => $this->api->handle('GET', '/api/tasks', array_intersect_key($args, ['category' => 1, 'status' => 1])),
@@ -145,6 +158,17 @@ final class McpServer
             'create_project' => $this->projectApi->handle('POST', '/api/projects', [], $this->encode($fields)),
             'update_project' => $this->projectApi->handle('PATCH', "/api/projects/$taskId", [], $this->encode($fields)),
             'delete_project' => $this->projectApi->handle('DELETE', "/api/projects/$taskId"),
+            'upsert_reserved_slot' => $this->reservedSlotApi->handle('POST', '/api/v1/reserved-slots', [], $this->encode($args)),
+            'import_reserved_slots' => $this->reservedSlotApi->handle('POST', '/api/v1/reserved-slots/batch', [], $this->encode($args)),
+            'list_reserved_slots' => $this->reservedSlotApi->handle(
+                'GET',
+                '/api/v1/reserved-slots',
+                array_intersect_key($args, ['start' => 1, 'end' => 1, 'category' => 1]),
+            ),
+            'delete_reserved_slot' => $this->reservedSlotApi->handle(
+                'DELETE',
+                '/api/v1/reserved-slots/' . rawurlencode((string) $args['category']) . '/' . rawurlencode((string) $args['external_id']),
+            ),
             default => null,
         };
         if ($response === null) {
@@ -152,7 +176,9 @@ final class McpServer
         }
 
         $isError = $response['status'] >= 400;
-        $body = $response['body'] ?? ['data' => ['deleted' => true, 'id' => $taskId]];
+        $body = $response['body'] ?? ($name === 'delete_reserved_slot'
+            ? ['data' => ['deleted' => true, 'category' => $args['category'], 'external_id' => $args['external_id']]]
+            : ['data' => ['deleted' => true, 'id' => $taskId]]);
         return $this->success($id, $this->toolResult($body, $isError));
     }
 
@@ -185,6 +211,17 @@ final class McpServer
         $projectFields = [
             'name' => ['type' => 'string', 'description' => 'Nom unique du projet (255 caractères max).'],
             'category' => ['type' => 'string', 'enum' => ['Pro', 'Perso'], 'description' => 'Catégorie du projet.'],
+        ];
+        $slotFields = [
+            'title' => ['type' => 'string', 'description' => 'Titre de la réunion (1 à 255 caractères).'],
+            'starts_at' => ['type' => 'string', 'description' => 'Début RFC 3339 avec fuseau explicite, à la seconde, par exemple 2026-11-28T09:00:00Z.'],
+            'ends_at' => ['type' => 'string', 'description' => 'Fin RFC 3339 avec fuseau explicite, au moins une minute après le début.'],
+            'category' => ['type' => 'string', 'enum' => ['Pro', 'Perso'], 'description' => 'Catégorie du calendrier source.'],
+            'external_id' => ['type' => 'string', 'description' => 'Identifiant stable de la réunion, unique dans cette catégorie.'],
+        ];
+        $slotKeyFields = [
+            'category' => $slotFields['category'],
+            'external_id' => $slotFields['external_id'],
         ];
         $fields = [
             'title' => ['type' => 'string', 'description' => 'Titre (obligatoire à la création).'],
@@ -262,6 +299,45 @@ final class McpServer
                 'name' => 'delete_project',
                 'description' => 'Supprime un projet (refusé tant que des tâches y sont rattachées).',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $projectId], 'required' => ['id']],
+            ],
+            [
+                'name' => 'upsert_reserved_slot',
+                'description' => 'Crée ou met à jour une réunion à partir de la clé catégorie + identifiant externe. Les conflits avec des tâches planifiées sont signalés, mais n’empêchent pas l’enregistrement.',
+                'inputSchema' => ['type' => 'object', 'properties' => $slotFields, 'required' => ['title', 'starts_at', 'ends_at', 'category', 'external_id']],
+            ],
+            [
+                'name' => 'import_reserved_slots',
+                'description' => 'Importe jusqu’à 100 réunions en une fois. Chaque élément est créé, mis à jour ou rejeté individuellement ; une erreur sur un élément ne bloque pas les autres.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'items' => [
+                            'type' => 'array',
+                            'maxItems' => ReservedSlotApi::BATCH_LIMIT,
+                            'items' => ['type' => 'object', 'properties' => $slotFields, 'required' => ['title', 'starts_at', 'ends_at', 'category', 'external_id']],
+                            'description' => 'Réunions à importer, au maximum 100.',
+                        ],
+                    ],
+                    'required' => ['items'],
+                ],
+            ],
+            [
+                'name' => 'list_reserved_slots',
+                'description' => 'Liste les réunions qui chevauchent la période demandée ; les bornes doivent être des instants RFC 3339 avec fuseau explicite. La catégorie est facultative.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'start' => ['type' => 'string', 'description' => 'Début de période RFC 3339 avec fuseau explicite.'],
+                        'end' => ['type' => 'string', 'description' => 'Fin exclusive de période RFC 3339, postérieure au début.'],
+                        'category' => $slotFields['category'],
+                    ],
+                    'required' => ['start', 'end'],
+                ],
+            ],
+            [
+                'name' => 'delete_reserved_slot',
+                'description' => 'Supprime explicitement une réunion à partir de sa catégorie et de son identifiant externe. Une clé inconnue retourne une erreur.',
+                'inputSchema' => ['type' => 'object', 'properties' => $slotKeyFields, 'required' => ['category', 'external_id']],
             ],
         ];
     }

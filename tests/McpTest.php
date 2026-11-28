@@ -72,7 +72,9 @@ check('ping', $s === 200 && $r['id'] === 2 && array_key_exists('result', $r));
 [$s, $r] = post(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $names = array_column($r['result']['tools'] ?? [], 'name');
 sort($names);
-check('tools/list : 10 outils avec schéma', $s === 200 && $names === ['create_project', 'create_task', 'delete_project', 'delete_task', 'get_project', 'get_task', 'list_projects', 'list_tasks', 'update_project', 'update_task'] && isset($r['result']['tools'][0]['inputSchema']['type']));
+check('tools/list : outils tâches, projets et créneaux avec schémas', $s === 200
+    && $names === ['create_project', 'create_task', 'delete_project', 'delete_reserved_slot', 'delete_task', 'get_project', 'get_task', 'import_reserved_slots', 'list_projects', 'list_reserved_slots', 'list_tasks', 'update_project', 'update_task', 'upsert_reserved_slot']
+    && count(array_filter($r['result']['tools'], static fn(array $t): bool => in_array($t['name'], ['upsert_reserved_slot', 'import_reserved_slots', 'list_reserved_slots', 'delete_reserved_slot'], true) && isset($t['inputSchema']['properties']))) === 4);
 [$s, $r] = post(['jsonrpc' => '2.0', 'id' => 4, 'method' => 'inconnue']);
 check('méthode inconnue -> -32601', $r['error']['code'] === -32601);
 [$s, $r] = post(null, '{pas du json');
@@ -90,6 +92,29 @@ $t = $b['data']['id'] ?? 0;
 check('create_task avec prérequis', !$err && ($b['data']['requirements'][0]['id'] ?? 0) === $a);
 [$err, $b] = tool('create_task', ['title' => '', 'category' => 'X']);
 check('create_task invalide -> isError + détails', $err && isset($b['error']['details']['title'], $b['error']['details']['category']));
+
+$slotId = 'mcp-test-' . bin2hex(random_bytes(4));
+$slot = [
+    'title' => 'Réunion MCP test',
+    'starts_at' => '2026-11-28T09:00:00Z',
+    'ends_at' => '2026-11-28T10:00:00Z',
+    'category' => 'Perso',
+    'external_id' => $slotId,
+];
+[$err, $b] = tool('upsert_reserved_slot', $slot);
+check('upsert_reserved_slot', !$err && $b['outcome'] === 'created' && $b['data']['external_id'] === $slotId);
+[$err, $b] = tool('import_reserved_slots', ['items' => [
+    array_replace($slot, ['external_id' => $slotId . '-valid']),
+    array_replace($slot, ['external_id' => $slotId . '-invalid', 'ends_at' => 'invalid']),
+]]);
+check('import_reserved_slots traite chaque élément', !$err
+    && array_column($b['data'], 'status') === ['created', 'rejected']
+    && isset($b['data'][1]['error']['details']['ends_at']));
+[$err, $b] = tool('list_reserved_slots', ['start' => '2026-11-28T00:00:00Z', 'end' => '2026-11-29T00:00:00Z', 'category' => 'Perso']);
+check('list_reserved_slots filtre période et catégorie', !$err && in_array($slotId, array_column($b['data'], 'external_id'), true));
+[$err, $b] = tool('delete_reserved_slot', ['category' => 'Perso', 'external_id' => $slotId]);
+check('delete_reserved_slot', !$err && $b['data']['deleted'] === true && $b['data']['external_id'] === $slotId);
+tool('delete_reserved_slot', ['category' => 'Perso', 'external_id' => $slotId . '-valid']);
 
 [$err, $b] = tool('list_tasks', ['category' => 'Perso']);
 check('list_tasks filtré', !$err && in_array($t, array_column($b['data'], 'id'), true));
