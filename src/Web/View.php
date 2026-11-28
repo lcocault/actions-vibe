@@ -74,6 +74,14 @@ final class View
         return $task['status'] !== 'terminee' && $task['due_date'] !== null && $task['due_date'] < date('Y-m-d');
     }
 
+    public static function dueDateClass(array $task): string
+    {
+        if (self::isOverdue($task)) {
+            return 'overdue';
+        }
+        return $task['status'] !== 'terminee' && $task['due_date'] === date('Y-m-d') ? 'due-today' : '';
+    }
+
     /** @param array<string,mixed> $data */
     public static function render(string $view, string $title, array $data): string
     {

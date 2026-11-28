@@ -43,8 +43,8 @@ use App\Web\View;
     <?php foreach ($selection['tasks'] as $task): ?>
         <tr>
             <td><a href="/tasks/<?= (int) $task['id'] ?>"><?= View::h($task['title']) ?></a></td>
-            <td class="opt"><?= View::h($task['project'] ?? '') ?></td>
-            <td class="opt <?= View::isOverdue($task) ? 'overdue' : '' ?>"><?= View::h(View::date($task['due_date'])) ?></td>
+            <td class="opt project-name"><?= View::h($task['project'] ?? '') ?></td>
+            <td class="opt <?= View::dueDateClass($task) ?>"><?= View::h(View::date($task['due_date'])) ?></td>
             <td class="opt"><?php require __DIR__ . '/_badge.php'; ?></td>
         </tr>
     <?php endforeach; ?>

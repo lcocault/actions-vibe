@@ -37,7 +37,7 @@
             <?php $start = new \DateTimeImmutable($item['starts_at']); ?>
             <?php $end = new \DateTimeImmutable($item['ends_at']); ?>
             <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>">
-                <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::h($item['category']) ?></span>
+                <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <span class="cat cat-<?= View::h(strtolower($item['category'])) ?>"><?= View::h($item['category']) ?></span></span>
                 <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
                 <small><?= View::h($start->setTimezone(new \DateTimeZone('Europe/Paris'))->format('H:i')) ?>–<?= View::h($end->setTimezone(new \DateTimeZone('Europe/Paris'))->format('H:i')) ?></small>
                 <?php if ($isTask && $item['overdue']): ?><small class="overdue">Créneau dépassé</small><?php endif; ?>

@@ -34,10 +34,10 @@
     <?php foreach ($tasks as $task): ?>
         <tr>
             <td><a href="/tasks/<?= (int) $task['id'] ?>"><?= View::h($task['title']) ?></a></td>
-            <td class="opt"><?= View::h($task['project'] ?? '') ?></td>
+            <td class="opt project-name"><?= View::h($task['project'] ?? '') ?></td>
             <td class="opt"><span class="cat cat-<?= View::h(strtolower($task['category'])) ?>"><?= View::h($task['category']) ?></span></td>
             <td class="opt"><span class="imp imp-<?= View::h(strtolower($task['importance'])) ?>"><?= View::h($task['importance']) ?></span></td>
-            <td class="opt <?= View::isOverdue($task) ? 'overdue' : '' ?>">
+            <td class="opt <?= View::dueDateClass($task) ?>">
                 <?= View::h(View::date($task['due_date'])) ?>
                 <?php if ($task['recurrence']): ?><small title="Périodicité">↻ <?= View::h(View::RECURRENCE_LABELS[$task['recurrence']]) ?></small><?php endif; ?>
             </td>
