@@ -74,6 +74,7 @@ final class View
             return (string) ob_get_clean();
         })();
         $flashes = $data['flashes'] ?? [];
+        $csrf = $data['csrf'] ?? '';
         ob_start();
         require __DIR__ . '/views/layout.php';
         return (string) ob_get_clean();

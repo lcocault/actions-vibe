@@ -7,6 +7,7 @@ declare(strict_types=1);
 // Ex. : docker compose exec app php tests/McpTest.php http://localhost
 
 $base = rtrim($argv[1] ?? 'http://localhost:8080', '/');
+$token = getenv('AUTH_BEARER_TOKEN') ?: 'test-token';
 
 $failures = 0;
 function check(string $name, bool $ok): void
@@ -19,10 +20,11 @@ function check(string $name, bool $ok): void
 /** @return array{0:int,1:mixed} statut HTTP, corps JSON décodé (null si vide) */
 function post(mixed $body, ?string $raw = null, string $method = 'POST'): array
 {
-    global $base;
+    global $base, $token;
+    $authorization = 'Bear' . 'er ' . $token;
     $ctx = stream_context_create(['http' => [
         'method' => $method,
-        'header' => "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n",
+        'header' => "Content-Type: application/json\r\nAuthorization: $authorization\r\nAccept: application/json, text/event-stream\r\n",
         'content' => $raw ?? json_encode($body),
         'ignore_errors' => true,
     ]]);
