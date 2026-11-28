@@ -16,6 +16,10 @@
         <a href="/matrix">Matrice globale</a>
         <a href="/projects">Projets</a>
         <a class="btn" href="/tasks/new">+ Nouvelle tâche</a>
+        <form class="inline" method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
+            <button type="submit">Déconnexion</button>
+        </form>
     </nav>
 </header>
 <main>

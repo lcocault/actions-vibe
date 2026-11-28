@@ -6,6 +6,7 @@ namespace App\Web;
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
+use App\Auth;
 use App\Task\Eisenhower;
 
 /**
@@ -21,6 +22,7 @@ final class Portal
         private readonly TaskApi $api,
         private readonly ProjectApi $projectApi,
         private readonly Session $session,
+        private readonly ?Auth $auth = null,
     )
     {
     }
@@ -35,8 +37,26 @@ final class Portal
         $method = strtoupper($method);
         $path = rtrim($path, '/') ?: '/';
 
+        if ($path === '/login') {
+            if ($method === 'GET') {
+                return $this->loginPage();
+            }
+            if ($method === 'POST' && !$this->session->checkCsrf($post['_csrf'] ?? null)) {
+                return $this->page(403, 'Requête refusée', 'error', ['message' => 'Jeton CSRF invalide ou expiré. Rechargez la page et réessayez.']);
+            }
+            return $method === 'POST' ? $this->login($post) : $this->notAllowed();
+        }
+
+        if ($this->auth !== null && !$this->session->authenticated()) {
+            return $this->redirect('/login');
+        }
+
         if ($method === 'POST' && !$this->session->checkCsrf($post['_csrf'] ?? null)) {
             return $this->page(403, 'Requête refusée', 'error', ['message' => 'Jeton CSRF invalide ou expiré. Rechargez la page et réessayez.']);
+        }
+
+        if ($path === '/logout') {
+            return $method === 'POST' ? $this->logout() : $this->notAllowed();
         }
 
         if ($path === '/') {
@@ -83,6 +103,31 @@ final class Portal
             };
         }
         return $this->page(404, 'Page introuvable', 'error', ['message' => 'Cette page n\'existe pas.']);
+    }
+
+    private function loginPage(): array
+    {
+        return $this->page(200, 'Connexion', 'login', ['loginError' => null]);
+    }
+
+    /** @param array<string,mixed> $post */
+    private function login(array $post): array
+    {
+        $identity = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $password = is_string($post['password'] ?? null) ? $post['password'] : '';
+        if ($this->auth === null || !$this->auth->canAttempt($identity) || !$this->auth->passwordMatches($password)) {
+            $this->auth?->recordFailure($identity);
+            return $this->page(401, 'Connexion', 'login', ['loginError' => 'Identifiants invalides.']);
+        }
+        $this->auth->clearFailures($identity);
+        $this->session->login();
+        return $this->redirect('/');
+    }
+
+    private function logout(): array
+    {
+        $this->session->logout();
+        return $this->redirect('/login');
     }
 
     /** @param array<string,mixed> $query */

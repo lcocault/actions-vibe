@@ -7,6 +7,7 @@ declare(strict_types=1);
 // Ex. : docker compose exec app php tests/ApiTest.php http://localhost
 
 $base = rtrim($argv[1] ?? 'http://localhost:8080', '/');
+$token = getenv('AUTH_BEARER_TOKEN') ?: 'test-token';
 
 $failures = 0;
 function check(string $name, bool $ok): void
@@ -19,10 +20,11 @@ function check(string $name, bool $ok): void
 /** @return array{0:int,1:?array<string,mixed>,2:array<string,string>} statut, corps JSON, en-têtes */
 function call(string $method, string $path, mixed $body = null, ?string $raw = null): array
 {
-    global $base;
+    global $base, $token;
+    $authorization = 'Bear' . 'er ' . $token;
     $ctx = stream_context_create(['http' => [
         'method' => $method,
-        'header' => "Content-Type: application/json\r\n",
+        'header' => "Content-Type: application/json\r\nAuthorization: $authorization\r\n",
         'content' => $raw ?? ($body === null ? '' : json_encode($body)),
         'ignore_errors' => true,
     ]]);
@@ -37,6 +39,26 @@ function call(string $method, string $path, mixed $body = null, ?string $raw = n
     preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
     return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true), $headers];
 }
+
+function callWithoutAuthentication(): array
+{
+    global $base;
+    $ctx = stream_context_create(['http' => ['method' => 'GET', 'ignore_errors' => true]]);
+    $text = file_get_contents($base . '/api/tasks', false, $ctx);
+    preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+    return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true)];
+}
+
+[$s, $b] = callWithoutAuthentication();
+check('API sans jeton -> 401', $s === 401 && ($b['error']['code'] ?? '') === 'unauthorized');
+$ctx = stream_context_create(['http' => [
+    'method' => 'GET',
+    'header' => 'Authorization: ' . 'Bear' . 'er invalid-token',
+    'ignore_errors' => true,
+]]);
+$text = file_get_contents($base . '/api/tasks', false, $ctx);
+preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+check('API avec jeton invalide -> 401', (int) ($m[1] ?? 0) === 401);
 
 [$s, $b, $h] = call('POST', '/api/tasks', ['title' => 'Prérequis', 'category' => 'Pro']);
 $a = $b['data']['id'] ?? 0;

@@ -6,6 +6,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
+use App\Auth;
 use App\Database;
 use App\Mcp\McpServer;
 use App\Task\DependencyRepository;
@@ -14,9 +15,17 @@ use App\Task\TaskRepository;
 use App\Web\Portal;
 use App\Web\Session;
 
+$auth = Auth::fromConfig();
 $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
 if ($path === '/api' || str_starts_with($path, '/api/')) {
+    if (!$auth->bearerAuthorized($_SERVER['HTTP_AUTHORIZATION'] ?? null)) {
+        http_response_code(401);
+        header('WWW-Authenticate: Bearer');
+        header('Content-Type: application/json; charset=utf-8');
+        echo '{"error":{"code":"unauthorized","message":"Authentification requise."}}';
+        exit;
+    }
     try {
         $pdo = Database::connection();
         $projects = new ProjectRepository($pdo);
@@ -40,6 +49,13 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
 }
 
 if ($path === '/mcp' || $path === '/mcp/') {
+    if (!$auth->bearerAuthorized($_SERVER['HTTP_AUTHORIZATION'] ?? null)) {
+        http_response_code(401);
+        header('WWW-Authenticate: Bearer');
+        header('Content-Type: application/json; charset=utf-8');
+        echo '{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Authentification requise."}}';
+        exit;
+    }
     try {
         $pdo = Database::connection();
         $projects = new ProjectRepository($pdo);
@@ -69,7 +85,8 @@ $projects = new ProjectRepository($pdo);
 $portal = new Portal(
     new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
     new ProjectApi($projects),
-    new Session(),
+    new Session($auth->sessionTtl()),
+    $auth,
 );
 $response = $portal->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_GET, $_POST);
 http_response_code($response['status']);

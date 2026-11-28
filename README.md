@@ -11,7 +11,9 @@ Actions manager implemented in Vibe Coding
 
 ## Configuration
 
-Copier `.env.example` en `.env` (ou définir les variables d'environnement) : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+Copier `.env.example` en `.env` (ou définir les variables d'environnement) : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_BEARER_TOKEN`, `PORTAL_PASSWORD_HASH` et `SESSION_TTL`.
+`AUTH_BEARER_TOKEN` protège `/api` et `/mcp`. `PORTAL_PASSWORD_HASH` est un hash produit par `password_hash` (jamais le mot de passe en clair) et protège le portail. Ces deux variables sont obligatoires au démarrage.
+Les sessions du portail expirent après `SESSION_TTL` secondes (1800 par défaut). Le formulaire de connexion et la déconnexion utilisent également le jeton CSRF.
 
 ## Lancement local avec Docker
 
@@ -31,7 +33,7 @@ http://localhost:8080/ : liste filtrable des tâches, création, édition, suppr
 
 ## API REST
 
-`/api/tasks` (JSON) : `GET` liste (filtres `?category=Pro|Perso`, `?status=a_faire|en_cours|terminee`), `POST` création, `GET|PUT|PATCH|DELETE /api/tasks/{id}`.
+`/api/tasks` (JSON) : mêmes routes, avec un en-tête d'authentification obligatoire.
 Champs : `title`, `category`, `importance` (`Mineure` par défaut, `Majeure` ou `Critique` ; migration `migrations/005_task_importance.sql` à appliquer à la main sur une base existante), `due_date` (AAAA-MM-JJ), `recurrence`, `duration_minutes`, `description`, `project`, `conclusions`, `status`, `requirements` (ids des prérequis). Test : `docker compose exec app php tests/ApiTest.php http://localhost`.
 
 ## Projets
@@ -42,4 +44,4 @@ Vue projet `/projects/{id}` (portail) : synthèse des actions par statut (dont b
 
 ## MCP
 
-Endpoint `POST /mcp` (MCP, transport HTTP, JSON-RPC 2.0). Outils : `create_task`, `list_tasks`, `get_task`, `update_task`, `delete_task`, `create_project`, `list_projects`, `get_project`, `update_project`, `delete_project` (mêmes champs que l'API REST). Test : `docker compose exec app php tests/McpTest.php http://localhost`.
+Endpoint `POST /mcp` (MCP, transport HTTP, JSON-RPC 2.0), avec le même en-tête d'authentification que l'API. Outils : `create_task`, `list_tasks`, `get_task`, `update_task`, `delete_task`, `create_project`, `list_projects`, `get_project`, `update_project`, `delete_project` (mêmes champs que l'API REST). Test : `docker compose exec app php tests/McpTest.php http://localhost`.

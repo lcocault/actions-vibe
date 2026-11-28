@@ -9,6 +9,9 @@ services:
       DB_NAME: actions
       DB_USER: actions
       DB_PASSWORD: actions
+      AUTH_BEARER_TOKEN: ${AUTH_BEARER_TOKEN:?AUTH_BEARER_TOKEN is required}
+      PORTAL_PASSWORD_HASH: ${PORTAL_PASSWORD_HASH:?PORTAL_PASSWORD_HASH is required}
+      SESSION_TTL: ${SESSION_TTL:-1800}
     volumes:
       - .:/var/www/html
     depends_on:
