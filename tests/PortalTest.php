@@ -62,6 +62,13 @@ check('le filtre toutes affiche aussi les tâches terminées', str_contains($all
 check('statut planifié disponible dans le filtre', str_contains($all, '<option value="scheduled"'));
 $scheduled = $portal->handle('GET', '/tasks/7')['body'];
 check('planification affichée en heure de Paris et dépassée', str_contains($scheduled, '01/01/2020 11:00:00') && str_contains($scheduled, 'créneau dépassé'));
+check('détail affiche le formulaire de planification et ses heures locales',
+    str_contains($scheduled, 'action="/tasks/7/schedule"')
+    && str_contains($scheduled, 'name="scheduled_start"')
+    && str_contains($scheduled, 'value="2020-01-01T11:00:00"'));
+$listWithSchedule = $portal->handle('GET', '/', ['status' => 'all'])['body'];
+check('liste affiche la plage de la tâche planifiée',
+    str_contains($listWithSchedule, '01/01/2020 11:00:00 – 01/01/2020 12:00:00'));
 check('actions planifiées démarrer, terminer et déplanifier', str_contains($scheduled, '>Démarrer</button>')
     && str_contains($scheduled, '>Terminer</button>') && str_contains($scheduled, '>Déplanifier</button>'));
 $todo = $portal->handle('GET', '/tasks/1')['body'];
@@ -101,6 +108,53 @@ check('portail termine une tâche planifiée et efface la plage', $finished['sta
 $pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES
     (8, 'À démarrer', 'Pro', 'Mineure', 'scheduled', '2027-01-01T10:00:00Z', '2027-01-01T11:00:00Z'),
     (9, 'À déplanifier', 'Pro', 'Mineure', 'scheduled', '2027-01-01T11:00:00Z', '2027-01-01T12:00:00Z')");
+$csrfFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
+    'scheduled_start' => '2027-01-03T11:00:00',
+    'scheduled_end' => '2027-01-03T12:00:00',
+]);
+check('formulaire de planification protégé contre le CSRF', $csrfFailure['status'] === 403
+    && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$apiError = $api->handle('PATCH', '/api/tasks/1', [], '{"status":"scheduled","scheduled_start":"2027-01-01T10:00:00Z","scheduled_end":"2027-01-01T11:00:00Z"}');
+$scheduleFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-01-01T11:00:00',
+    'scheduled_end' => '2027-01-01T12:00:00',
+]);
+check('refus de conflit affiche le message API exact et conserve les saisies',
+    $apiError['status'] === 422 && $scheduleFailure['status'] === 422
+    && str_contains($scheduleFailure['body'], htmlspecialchars($apiError['body']['error']['details']['schedule'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
+    && str_contains($scheduleFailure['body'], 'value="2027-01-01T11:00:00"')
+    && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$apiError = $api->handle('PATCH', '/api/tasks/1', [], '{"status":"scheduled","scheduled_start":"2027-01-03T10:00:00Z","scheduled_end":"2027-01-03T10:00:00Z"}');
+$scheduleFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-01-03T11:00:00',
+    'scheduled_end' => '2027-01-03T11:00:00',
+]);
+check('refus de plage invalide affiche le message API exact',
+    $apiError['status'] === 422 && $scheduleFailure['status'] === 422
+    && str_contains($scheduleFailure['body'], htmlspecialchars($apiError['body']['error']['details']['schedule'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
+    && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$scheduleSuccess = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-01-03T11:00:00',
+    'scheduled_end' => '2027-01-03T12:00:00',
+]);
+$scheduledTask = $pdo->query('SELECT status, scheduled_start, scheduled_end FROM task WHERE id = 1')->fetch();
+check('portail planifie aux instants locaux saisis', $scheduleSuccess['status'] === 303
+    && $scheduledTask['status'] === 'scheduled'
+    && $scheduledTask['scheduled_start'] === '2027-01-03T10:00:00Z'
+    && $scheduledTask['scheduled_end'] === '2027-01-03T11:00:00Z');
+$scheduleDetail = $portal->handle('GET', '/tasks/1')['body'];
+$scheduleList = $portal->handle('GET', '/', ['status' => 'all'])['body'];
+check('plage créée visible dans le détail et la liste',
+    str_contains($scheduleDetail, '03/01/2027 11:00:00 – 03/01/2027 12:00:00')
+    && str_contains($scheduleList, '03/01/2027 11:00:00 – 03/01/2027 12:00:00'));
+$postStatus(1, 'a_faire');
+check('déplanification depuis le portail efface le statut planifié et sa plage',
+    $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo'
+    && $pdo->query('SELECT scheduled_start FROM task WHERE id = 1')->fetchColumn() === null
+    && $pdo->query('SELECT scheduled_end FROM task WHERE id = 1')->fetchColumn() === null);
 $postStatus(8, 'en_cours');
 $started = $pdo->query('SELECT status, scheduled_start, scheduled_end FROM task WHERE id = 8')->fetch();
 check('portail démarre une tâche planifiée et efface la plage', $started['status'] === 'in_progress'

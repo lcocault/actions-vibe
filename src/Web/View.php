@@ -50,6 +50,11 @@ final class View
         return (new DateTimeImmutable($iso))->setTimezone(new \DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s');
     }
 
+    public static function localDateTime(string $iso): string
+    {
+        return (new DateTimeImmutable($iso))->setTimezone(new \DateTimeZone('Europe/Paris'))->format('Y-m-d\TH:i:s');
+    }
+
     /** Une tâche non terminée est bloquée tant qu'un de ses prérequis n'est pas terminé. */
     public static function isBlocked(array $task): bool
     {

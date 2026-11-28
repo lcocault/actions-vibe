@@ -28,7 +28,7 @@
 <div class="table-wrap">
 <table class="task-list">
     <thead>
-        <tr><th>Titre</th><th class="opt">Projet</th><th class="opt">Catégorie</th><th class="opt">Importance</th><th class="opt">Date butée</th><th class="opt">Durée</th><th class="opt">Statut</th><th class="opt">Prérequis</th><th class="opt">Actions</th></tr>
+        <tr><th>Titre</th><th class="opt">Projet</th><th class="opt">Catégorie</th><th class="opt">Importance</th><th class="opt">Date butée</th><th class="opt">Durée</th><th class="opt">Statut</th><th class="opt">Planification</th><th class="opt">Prérequis</th><th class="opt">Actions</th></tr>
     </thead>
     <tbody>
     <?php foreach ($tasks as $task): ?>
@@ -43,6 +43,10 @@
             </td>
             <td class="opt"><?= View::h(View::duration($task['duration_minutes'])) ?></td>
             <td class="opt"><?php require __DIR__ . '/_badge.php'; ?></td>
+            <td class="opt"><?php if ($task['scheduled_start'] !== null): ?>
+                <?= View::h(View::dateTime($task['scheduled_start'])) ?> – <?= View::h(View::dateTime($task['scheduled_end'])) ?>
+                <?php if ($task['overdue']): ?><small>Créneau dépassé</small><?php endif; ?>
+            <?php endif; ?></td>
             <td class="opt">
                 <?php foreach ($task['requirements'] as $req): ?>
                     <a class="req st-<?= View::h($req['status']) ?>" href="/tasks/<?= (int) $req['id'] ?>"><?= View::h($req['title']) ?></a>
