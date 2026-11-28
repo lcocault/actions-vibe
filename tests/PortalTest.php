@@ -6,6 +6,7 @@ require __DIR__ . '/../src/autoload.php';
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
+use App\Agenda\AgendaRepository;
 use App\Task\DependencyRepository;
 use App\Task\ProjectRepository;
 use App\Task\TaskRepository;
@@ -48,7 +49,7 @@ $pdo->exec('CREATE TABLE reserved_slot (id INTEGER PRIMARY KEY, title TEXT, star
 $projects = new ProjectRepository($pdo);
 $api = new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects);
 $session = new Session();
-$portal = new Portal($api, new ProjectApi($projects), $session);
+$portal = new Portal($api, new ProjectApi($projects), $session, new AgendaRepository($pdo));
 
 $default = $portal->handle('GET', '/')['body'];
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));

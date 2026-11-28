@@ -34,8 +34,8 @@
         <?php endif; ?>
         <?php foreach ($day['items'] as $item): ?>
             <?php $isTask = $item['kind'] === 'task'; ?>
-            <?php $start = new \DateTimeImmutable($isTask ? $item['scheduled_start'] : $item['starts_at']); ?>
-            <?php $end = new \DateTimeImmutable($isTask ? $item['scheduled_end'] : $item['ends_at']); ?>
+            <?php $start = new \DateTimeImmutable($item['starts_at']); ?>
+            <?php $end = new \DateTimeImmutable($item['ends_at']); ?>
             <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>">
                 <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::h($item['category']) ?></span>
                 <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
