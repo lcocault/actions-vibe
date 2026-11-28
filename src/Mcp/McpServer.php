@@ -264,8 +264,10 @@ final class McpServer
             ],
             [
                 'name' => 'update_task',
-                'description' => 'Modifie les champs fournis. Workflow : a_faire → scheduled → en_cours → terminee ; '
-                    . 'scheduled → a_faire déplanifie. Pour planifier, fournir scheduled_start et scheduled_end. '
+                'description' => 'Modifie les champs fournis. Une tâche à faire peut être démarrée, terminée ou planifiée ; '
+                    . 'une tâche planifiée peut être déplacée, déplanifiée, démarrée ou terminée. '
+                    . 'Une tâche en cours peut être abandonnée ou terminée, une tâche terminée rouverte. '
+                    . 'Pour planifier, fournir scheduled_start et scheduled_end. '
                     . 'Terminer une tâche périodique crée l\'occurrence suivante.',
                 'inputSchema' => [
                     'type' => 'object',

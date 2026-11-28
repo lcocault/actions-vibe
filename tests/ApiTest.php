@@ -160,7 +160,9 @@ check('cycle refusé -> 409', $s === 409 && $b['error']['code'] === 'dependency_
 call('PATCH', "/api/tasks/$a", ['requirements' => []]);
 
 [$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'en_cours']);
-check('transition directe interdite -> 409', $s === 409 && $b['error']['code'] === 'invalid_transition');
+check('démarrage direct historique', $s === 200 && $b['data']['status'] === 'en_cours');
+[$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'a_faire']);
+check('abandon historique', $s === 200 && $b['data']['status'] === 'a_faire');
 [$s, $b] = call('PATCH', "/api/v1/tasks/$t", ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T09:00:00Z', 'scheduled_end' => '2090-01-01T09:00:00Z']);
 check('planification avec fin non postérieure refusée', $s === 422 && isset($b['error']['details']['schedule']));
 [$s, $b] = call('PATCH', "/api/v1/tasks/$t", ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T09:00:00+01:00', 'scheduled_end' => '2090-01-01T09:00:30+01:00']);
@@ -203,6 +205,19 @@ check('clôture périodique crée l\'occurrence suivante',
 $next = $b['next_occurrence']['id'] ?? 0;
 [$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'en_cours']);
 check('transition interdite -> 409', $s === 409 && $b['error']['code'] === 'invalid_transition');
+[$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'a_faire']);
+check('réouverture historique efface la clôture', $s === 200 && $b['data']['status'] === 'a_faire' && $b['data']['completed_at'] === null);
+
+[$s, $b] = call('POST', '/api/tasks', ['title' => 'Clôture planifiée', 'category' => 'Pro',
+    'due_date' => '2026-01-31', 'recurrence' => 'mensuelle']);
+$scheduledRecurring = $b['data']['id'] ?? 0;
+call('PATCH', "/api/tasks/$scheduledRecurring", ['status' => 'scheduled', 'scheduled_start' => '2092-01-01T08:00:00Z', 'scheduled_end' => '2092-01-01T09:00:00Z']);
+[$s, $b] = call('PATCH', "/api/tasks/$scheduledRecurring", ['status' => 'terminee']);
+check('clôture planifiée crée occurrence et efface plage', $s === 200 && $b['data']['completed_at'] !== null
+    && $b['data']['scheduled_start'] === null && $b['data']['scheduled_end'] === null
+    && ($b['next_occurrence']['due_date'] ?? '') === '2026-02-28');
+call('DELETE', '/api/tasks/' . ($b['next_occurrence']['id'] ?? 0));
+call('DELETE', "/api/tasks/$scheduledRecurring");
 
 [$s, $b, $h] = call('PUT', '/api/tasks');
 check('méthode non permise -> 405 + Allow', $s === 405 && str_contains($h['allow'] ?? '', 'POST'));

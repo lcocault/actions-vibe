@@ -54,6 +54,8 @@ try {
 // Cycle de vie
 $scheduled = $t->schedule('2026-10-11T09:00:00Z', '2026-10-11T09:00:01Z');
 check('à faire -> planifiée', $scheduled->status === Status::Scheduled);
+check('planifiée -> planifiée modifie la plage', Status::Scheduled->canTransitionTo(Status::Scheduled)
+    && $scheduled->schedule('2026-10-11T10:00:00Z', '2026-10-11T11:00:00Z')->scheduledEnd?->format(DATE_ATOM) === '2026-10-11T11:00:00+00:00');
 check('bornes égales refusées', throws(fn() => $t->schedule('2026-10-11T09:00:00Z', '2026-10-11T09:00:00Z'), ValidationException::class));
 check('bornes inversées refusées', throws(fn() => $t->schedule('2026-10-11T09:00:01Z', '2026-10-11T09:00:00Z'), ValidationException::class));
 check('heure sans fuseau refusée', throws(fn() => $t->schedule('2026-10-11T09:00:00', '2026-10-11T09:00:01Z'), ValidationException::class));
@@ -63,9 +65,18 @@ $done = $started->complete(new DateTimeImmutable('2026-10-11 10:00:00'));
 check('en cours -> terminée avec date de clôture', $done->status === Status::Terminee && $done->completedAt !== null);
 check('terminée -> en cours interdit', throws(fn() => $done->start(), InvalidTransitionException::class));
 check('terminée -> terminée interdit', throws(fn() => $done->complete(), InvalidTransitionException::class));
-check('réouverture interdite', throws(fn() => $done->reopen(), InvalidTransitionException::class));
-check('à faire -> terminée direct interdit', throws(fn() => $t->complete(), InvalidTransitionException::class));
-check('planifiée -> à faire efface la plage', $scheduled->reopen()->scheduledEnd === null);
+$reopened = $done->reopen();
+check('terminée -> à faire efface la clôture', $reopened->status === Status::Todo && $reopened->completedAt === null);
+check('à faire -> en cours direct', $t->start()->status === Status::InProgress);
+check('en cours -> à faire', $t->start()->reopen()->status === Status::Todo);
+check('à faire -> terminée direct', $t->complete()->status === Status::Done && $t->complete()->completedAt !== null);
+$scheduledDone = $scheduled->complete();
+check('planifiée -> terminée efface la plage et clôture', $scheduledDone->status === Status::Done
+    && $scheduledDone->completedAt !== null && $scheduledDone->scheduledStart === null && $scheduledDone->scheduledEnd === null);
+check('planifiée -> à faire efface la plage', $scheduled->reopen()->scheduledStart === null && $scheduled->reopen()->scheduledEnd === null);
+check('en cours ou terminée -> planifiée interdit',
+    throws(fn() => $started->schedule('2026-10-11T10:00:00Z', '2026-10-11T11:00:00Z'), InvalidTransitionException::class)
+    && throws(fn() => $done->schedule('2026-10-11T10:00:00Z', '2026-10-11T11:00:00Z'), InvalidTransitionException::class));
 check('immutabilité', $t->status === Status::AFaire);
 
 // Modification
@@ -77,6 +88,9 @@ check('with revalide', throws(fn() => $t->with(['title' => '']), ValidationExcep
 $rec = Task::create($valid + ['due_date' => '2026-01-31', 'recurrence' => 'mensuelle', 'duration_minutes' => 30]);
 $next = $rec->schedule('2026-01-30T09:00:00Z', '2026-01-30T10:00:00Z')->start()->complete()->nextOccurrence();
 check('occurrence suivante : fin de mois', $next?->dueDate?->format('Y-m-d') === '2026-02-28' && $next->status === Status::AFaire);
+check('occurrence après clôture directe ou planifiée',
+    $rec->complete()->nextOccurrence()?->dueDate?->format('Y-m-d') === '2026-02-28'
+    && $rec->schedule('2026-01-30T09:00:00Z', '2026-01-30T10:00:00Z')->complete()->nextOccurrence()?->dueDate?->format('Y-m-d') === '2026-02-28');
 check('occurrence conserve les champs', $next?->durationMinutes === 30 && $next->id === null);
 check('pas d\'occurrence sans périodicité', $t->nextOccurrence() === null);
 check('quotidienne', Recurrence::Quotidienne->next(new DateTimeImmutable('2026-12-31'))->format('Y-m-d') === '2027-01-01');

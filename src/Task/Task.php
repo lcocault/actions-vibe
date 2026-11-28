@@ -124,7 +124,7 @@ final class Task
         return $this->transition(Status::Terminee, $now ?? new DateTimeImmutable());
     }
 
-    /** Déplanifie une tâche planifiée. */
+    /** Remet une tâche à faire : déplanification, abandon ou réouverture. */
     public function reopen(): self
     {
         return $this->transition(Status::AFaire);

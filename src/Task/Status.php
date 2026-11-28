@@ -34,10 +34,10 @@ enum Status: string
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Todo => [self::Scheduled],
-            self::Scheduled => [self::Todo, self::InProgress],
-            self::InProgress => [self::Done],
-            self::Done => [],
+            self::Todo => [self::Scheduled, self::InProgress, self::Done],
+            self::Scheduled => [self::Scheduled, self::Todo, self::InProgress, self::Done],
+            self::InProgress => [self::Todo, self::Done],
+            self::Done => [self::Todo],
         };
     }
 

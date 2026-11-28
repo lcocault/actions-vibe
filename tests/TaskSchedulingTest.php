@@ -85,6 +85,20 @@ try {
     check('motif chevauchement identifie plage et titre', str_contains($message, '« B »')
         && str_contains($message, '2027-01-01T10:00:01Z') && str_contains($message, '2027-01-01T11:00:00Z'));
     check('déplanification prérequis refusée', rejected(fn() => $tasks->update($a->reopen())));
+    check('démarrage du prérequis planifié permis', $tasks->update($a->start()));
+    $startedPrerequisite = $tasks->find($a->id);
+    check('abandon du prérequis en cours refusé', rejected(fn() => $tasks->update($startedPrerequisite->reopen()))
+        && $tasks->find($a->id)->status === Status::InProgress);
+    check('clôture du prérequis en cours permise', $tasks->update($startedPrerequisite->complete()));
+    $donePrerequisite = $tasks->find($a->id);
+    check('réouverture du prérequis terminé refusée', rejected(fn() => $tasks->update($donePrerequisite->reopen()))
+        && $tasks->find($a->id)->status === Status::Done);
+    $deps->remove($b->id, $a->id);
+    check('réouverture permise sans dépendante planifiée', $tasks->update($donePrerequisite->reopen()));
+    $a = $tasks->find($a->id)->schedule('2027-01-01T10:00:00Z', '2027-01-01T10:00:01Z');
+    $tasks->update($a);
+    $a = $tasks->find($a->id);
+    $deps->add($b->id, $a->id);
     check('déplacement prérequis après dépendante refusé', rejected(fn() => $tasks->update(
         $a->with(['scheduled_start' => '2027-01-01T11:00:00Z', 'scheduled_end' => '2027-01-01T11:01:00Z']))));
     $message = errorMessage(fn() => $tasks->update(
