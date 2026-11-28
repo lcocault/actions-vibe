@@ -192,11 +192,18 @@ final class Portal
         $week = is_string($query['semaine'] ?? null) && preg_match('/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/D', $query['semaine'])
             ? $query['semaine']
             : (new DateTimeImmutable('now', $zone))->format('o-\WW');
-        $monday = DateTimeImmutable::createFromFormat('!o-\WW-N', $week . '-1', $zone);
-        $errors = DateTimeImmutable::getLastErrors();
-        if ($monday === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $monday->format('o-\WW') !== $week) {
+        $year = (int) substr($week, 0, 4);
+        $weekNumber = (int) substr($week, 6, 2);
+        $monday = (new DateTimeImmutable("$year-01-04", $zone))
+            ->modify('monday this week')
+            ->modify('+' . (($weekNumber - 1) * 7) . ' days');
+        if ($monday->format('o-\WW') !== $week) {
             $week = (new DateTimeImmutable('now', $zone))->format('o-\WW');
-            $monday = DateTimeImmutable::createFromFormat('!o-\WW-N', $week . '-1', $zone);
+            $year = (int) substr($week, 0, 4);
+            $weekNumber = (int) substr($week, 6, 2);
+            $monday = (new DateTimeImmutable("$year-01-04", $zone))
+                ->modify('monday this week')
+                ->modify('+' . (($weekNumber - 1) * 7) . ' days');
         }
         $nextMonday = $monday->modify('+7 days');
         $previousWeek = $monday->modify('-7 days')->format('o-\WW');
