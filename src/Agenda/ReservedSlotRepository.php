@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Agenda;
 
 use App\Task\Category;
+use App\Task\SchedulingPersistence;
 use DateTimeImmutable;
 use PDO;
 
@@ -17,6 +18,27 @@ final class ReservedSlotRepository
     }
 
     public function upsert(ReservedSlot $slot): ReservedSlot
+    {
+        return SchedulingPersistence::atomic($this->pdo, fn(): ReservedSlot => $this->save($slot));
+    }
+
+    /**
+     * @return array{created:bool,slot:ReservedSlot,conflicts:list<array{id:int,title:string,scheduled_start:string,scheduled_end:string}>}
+     */
+    public function upsertWithConflicts(ReservedSlot $slot): array
+    {
+        return SchedulingPersistence::atomic($this->pdo, function () use ($slot): array {
+            $created = !$this->exists($slot->category, $slot->externalId);
+            $saved = $this->save($slot);
+            return [
+                'created' => $created,
+                'slot' => $saved,
+                'conflicts' => $this->findConflictingScheduledTasks($saved),
+            ];
+        });
+    }
+
+    private function save(ReservedSlot $slot): ReservedSlot
     {
         $data = $slot->toArray();
         $stmt = $this->pdo->prepare(
@@ -39,11 +61,13 @@ final class ReservedSlotRepository
 
     public function delete(Category $category, string $externalId): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM reserved_slot WHERE category = ? AND external_id = ?');
-        $stmt->execute([$category->value, $externalId]);
-        if ($stmt->rowCount() === 0) {
-            throw new ReservedSlotNotFoundException();
-        }
+        SchedulingPersistence::atomic($this->pdo, function () use ($category, $externalId): void {
+            $stmt = $this->pdo->prepare('DELETE FROM reserved_slot WHERE category = ? AND external_id = ?');
+            $stmt->execute([$category->value, $externalId]);
+            if ($stmt->rowCount() === 0) {
+                throw new ReservedSlotNotFoundException();
+            }
+        });
     }
 
     /**
@@ -78,18 +102,30 @@ final class ReservedSlotRepository
      */
     public function findConflictingScheduledTasks(ReservedSlot $slot): array
     {
+        $savepoint = $this->pdo->inTransaction() && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        if ($savepoint) {
+            $this->pdo->exec('SAVEPOINT reserved_slot_conflicts');
+        }
         try {
             $stmt = $this->pdo->prepare(
                 "SELECT id, title, scheduled_start, scheduled_end FROM task
                  WHERE status = 'scheduled' AND scheduled_start < ? AND scheduled_end > ?
                  ORDER BY scheduled_start ASC, id ASC"
             );
-            $stmt->execute([$slot->endsAt->format('Y-m-d\TH:i:s\Z'), $slot->startsAt->format('Y-m-d\TH:i:s\Z')]);
+            $bounds = $slot->toArray();
+            $stmt->execute([$bounds['ends_at'], $bounds['starts_at']]);
         } catch (\PDOException $e) {
+            if ($savepoint) {
+                $this->pdo->exec('ROLLBACK TO SAVEPOINT reserved_slot_conflicts');
+                $this->pdo->exec('RELEASE SAVEPOINT reserved_slot_conflicts');
+            }
             if ($e->getCode() === '42703') {
                 return [];
             }
             throw $e;
+        }
+        if ($savepoint) {
+            $this->pdo->exec('RELEASE SAVEPOINT reserved_slot_conflicts');
         }
         return array_map(static fn(array $row): array => [
             'id' => (int) $row['id'],

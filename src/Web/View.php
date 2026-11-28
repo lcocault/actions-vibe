@@ -9,7 +9,7 @@ use DateTimeImmutable;
 /** Rendu des gabarits `views/*.php` dans la mise en page commune. */
 final class View
 {
-    public const STATUS_LABELS = ['a_faire' => 'À faire', 'en_cours' => 'En cours', 'terminee' => 'Terminée'];
+    public const STATUS_LABELS = ['a_faire' => 'À faire', 'scheduled' => 'Planifiée', 'en_cours' => 'En cours', 'terminee' => 'Terminée'];
     public const RECURRENCE_LABELS = [
         'quotidienne' => 'Quotidienne',
         'hebdomadaire' => 'Hebdomadaire',
@@ -43,6 +43,11 @@ final class View
     public static function date(?string $iso): string
     {
         return $iso === null ? '' : (new DateTimeImmutable($iso))->format('d/m/Y');
+    }
+
+    public static function dateTime(string $iso): string
+    {
+        return (new DateTimeImmutable($iso))->setTimezone(new \DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s');
     }
 
     /** Une tâche non terminée est bloquée tant qu'un de ses prérequis n'est pas terminé. */

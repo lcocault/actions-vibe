@@ -52,15 +52,20 @@ try {
 }
 
 // Cycle de vie
-$started = $t->start();
-check('à faire -> en cours', $started->status === Status::EnCours);
+$scheduled = $t->schedule('2026-10-11T09:00:00Z', '2026-10-11T09:00:01Z');
+check('à faire -> planifiée', $scheduled->status === Status::Scheduled);
+check('bornes égales refusées', throws(fn() => $t->schedule('2026-10-11T09:00:00Z', '2026-10-11T09:00:00Z'), ValidationException::class));
+check('bornes inversées refusées', throws(fn() => $t->schedule('2026-10-11T09:00:01Z', '2026-10-11T09:00:00Z'), ValidationException::class));
+check('heure sans fuseau refusée', throws(fn() => $t->schedule('2026-10-11T09:00:00', '2026-10-11T09:00:01Z'), ValidationException::class));
+$started = $scheduled->start();
+check('planifiée -> en cours', $started->status === Status::EnCours && $started->scheduledStart === null);
 $done = $started->complete(new DateTimeImmutable('2026-10-11 10:00:00'));
 check('en cours -> terminée avec date de clôture', $done->status === Status::Terminee && $done->completedAt !== null);
 check('terminée -> en cours interdit', throws(fn() => $done->start(), InvalidTransitionException::class));
 check('terminée -> terminée interdit', throws(fn() => $done->complete(), InvalidTransitionException::class));
-$reopened = $done->reopen();
-check('réouverture efface la clôture', $reopened->status === Status::AFaire && $reopened->completedAt === null);
-check('à faire -> terminée direct', $t->complete()->status === Status::Terminee);
+check('réouverture interdite', throws(fn() => $done->reopen(), InvalidTransitionException::class));
+check('à faire -> terminée direct interdit', throws(fn() => $t->complete(), InvalidTransitionException::class));
+check('planifiée -> à faire efface la plage', $scheduled->reopen()->scheduledEnd === null);
 check('immutabilité', $t->status === Status::AFaire);
 
 // Modification
@@ -70,7 +75,7 @@ check('with revalide', throws(fn() => $t->with(['title' => '']), ValidationExcep
 
 // Périodicité
 $rec = Task::create($valid + ['due_date' => '2026-01-31', 'recurrence' => 'mensuelle', 'duration_minutes' => 30]);
-$next = $rec->complete()->nextOccurrence();
+$next = $rec->schedule('2026-01-30T09:00:00Z', '2026-01-30T10:00:00Z')->start()->complete()->nextOccurrence();
 check('occurrence suivante : fin de mois', $next?->dueDate?->format('Y-m-d') === '2026-02-28' && $next->status === Status::AFaire);
 check('occurrence conserve les champs', $next?->durationMinutes === 30 && $next->id === null);
 check('pas d\'occurrence sans périodicité', $t->nextOccurrence() === null);
@@ -84,7 +89,7 @@ check('projet et conclusions', $pc->project === 'Alpha' && $pc->conclusions === 
 check('projet vide -> null', Task::create($valid + ['project' => ' '])->project === null);
 check('projet trop long refusé', throws(fn() => Task::create($valid + ['project' => str_repeat('x', 256)]), ValidationException::class));
 check('conclusions non texte refusées', throws(fn() => Task::create($valid + ['conclusions' => 12]), ValidationException::class));
-check('conclusions conservées par complete()', $pc->start()->complete()->conclusions === 'Livré');
+check('conclusions conservées par complete()', $pc->schedule('2026-01-30T09:00:00Z', '2026-01-30T10:00:00Z')->start()->complete()->conclusions === 'Livré');
 
 // Hydratation
 check('importance par défaut : Mineure', Task::create($valid)->importance === Importance::Mineure);

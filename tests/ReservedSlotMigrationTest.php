@@ -9,6 +9,7 @@ require __DIR__ . '/../src/autoload.php';
 use App\Database;
 use App\Agenda\ReservedSlot;
 use App\Agenda\ReservedSlotRepository;
+use App\Api\ReservedSlotApi;
 use App\Task\Category;
 
 $pdo = Database::connection();
@@ -79,12 +80,74 @@ try {
         )"
     );
     check('conflits absents tant que le schéma de planification est absent', $repository->findConflictingScheduledTasks($updated) === []);
+    $api = new ReservedSlotApi($repository);
+    $legacyBody = json_encode([
+        'title' => 'Avant planification',
+        'starts_at' => '2026-11-28T10:00:00Z',
+        'ends_at' => '2026-11-28T11:00:00Z',
+        'category' => 'Pro',
+        'external_id' => 'legacy-api',
+    ]);
+    $legacy = $api->handle('POST', '/api/v1/reserved-slots', [], $legacyBody);
+    check('upsert API valide et commit avant migration de planification', $legacy['status'] === 201
+        && $legacy['body']['conflicts'] === [] && !$pdo->inTransaction());
+    $pdo->beginTransaction();
+    $legacyUpdated = $api->handle('POST', '/api/v1/reserved-slots', [], $legacyBody);
+    check('transaction appelante reste utilisable avant migration', $legacyUpdated['status'] === 200
+        && $pdo->inTransaction() && $pdo->query('SELECT 1')->fetchColumn() === 1);
+    $pdo->rollBack();
     $pdo->exec('ALTER TABLE task ADD COLUMN scheduled_start TIMESTAMPTZ, ADD COLUMN scheduled_end TIMESTAMPTZ');
     $pdo->exec(
         "INSERT INTO task VALUES (1, 'Tâche planifiée', 'scheduled', '2026-11-28T10:30:00Z', '2026-11-28T11:30:00Z')"
     );
     $conflicts = $repository->findConflictingScheduledTasks($updated);
     check('lecture des conflits scheduled PostgreSQL', count($conflicts) === 1 && $conflicts[0]['id'] === 1);
+    $pdo->exec("SET TIME ZONE 'America/New_York'");
+    $timezoneResponse = $api->handle('POST', '/api/v1/reserved-slots', [], $legacyBody);
+    check('conflits calculés en UTC même avec un autre fuseau PostgreSQL',
+        $timezoneResponse['status'] === 200 && ($timezoneResponse['body']['conflicts'][0]['id'] ?? null) === 1);
+    $pdo->exec("SET TIME ZONE 'UTC'");
+
+    $secondPdo = new PDO(
+        sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('DB_HOST') ?: 'localhost', getenv('DB_PORT') ?: '5432', getenv('DB_NAME') ?: 'actions'),
+        getenv('DB_USER') ?: '',
+        getenv('DB_PASSWORD') ?: '',
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC],
+    );
+    $secondPdo->exec('SET search_path TO "' . $schema . '"');
+    $secondPdo->exec("SET lock_timeout = '150ms'");
+    $secondRepository = new ReservedSlotRepository($secondPdo);
+    $secondApi = new ReservedSlotApi($secondRepository);
+    $pdo->beginTransaction();
+    $repository->upsert($slot);
+    check('upsert rejoint la transaction et conserve le verrou', $pdo->inTransaction()
+        && !$secondPdo->query('SELECT pg_try_advisory_xact_lock(151515)')->fetchColumn());
+    check('upsert concurrent attend le verrou commun', throws(static fn() => $secondRepository->upsert($slot))
+        && !$secondPdo->inTransaction());
+    check('suppression concurrente attend le verrou commun', throws(static fn() => $secondRepository->delete(Category::Pro, 'event-repository'))
+        && !$secondPdo->inTransaction());
+    check('API concurrente attend le verrou avant ses lectures et écritures',
+        throws(static fn() => $secondApi->handle('POST', '/api/v1/reserved-slots', [], $legacyBody))
+        && !$secondPdo->inTransaction());
+    $pdo->rollBack();
+    check('verrou libéré au rollback de la transaction appelante',
+        (bool) $secondPdo->query('SELECT pg_try_advisory_xact_lock(151515)')->fetchColumn());
+    $pdo->beginTransaction();
+    $pdo->exec('ALTER TABLE task RENAME TO hidden_task');
+    $failedBody = json_encode([
+        'title' => 'Échec',
+        'starts_at' => '2026-11-28T10:00:00Z',
+        'ends_at' => '2026-11-28T11:00:00Z',
+        'category' => 'Pro',
+        'external_id' => 'failed-api',
+    ]);
+    check('échec des conflits annule seulement l’opération dans la transaction appelante',
+        throws(static fn() => $api->handle('POST', '/api/v1/reserved-slots', [], $failedBody))
+        && $pdo->inTransaction() && !$repository->exists(Category::Pro, 'failed-api'));
+    $missing = $api->handle('DELETE', '/api/v1/reserved-slots/Pro/missing');
+    check('suppression absente laisse la transaction appelante utilisable',
+        $missing['status'] === 404 && $pdo->inTransaction() && $pdo->query('SELECT 1')->fetchColumn() === 1);
+    $pdo->rollBack();
     $boundarySlot = $repository->upsert(ReservedSlot::create([
         'title' => 'Créneau à la borne',
         'starts_at' => '2026-11-28T11:00:00Z',

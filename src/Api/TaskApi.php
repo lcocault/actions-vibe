@@ -9,6 +9,7 @@ use App\Task\CycleException;
 use App\Task\DependencyRepository;
 use App\Task\InvalidTransitionException;
 use App\Task\ProjectRepository;
+use App\Task\SchedulingPersistence;
 use App\Task\Status;
 use App\Task\Task;
 use App\Task\TaskRepository;
@@ -34,10 +35,11 @@ final class TaskApi
      */
     public function handle(string $method, string $path, array $query = [], string $rawBody = ''): array
     {
-        if (!preg_match('#^/api/tasks(?:/([^/]+))?/?$#', $path, $m)) {
+        if (!preg_match('#^/api(/v1)?/tasks(?:/([^/]+))?/?$#', $path, $m)) {
             return $this->error(404, 'not_found', 'Ressource inconnue.');
         }
-        $idSegment = $m[1] ?? null;
+        $legacy = ($m[1] ?? '') === '';
+        $idSegment = $m[2] ?? null;
         if ($idSegment !== null && !ctype_digit($idSegment)) {
             return $this->error(404, 'not_found', 'Tâche introuvable.');
         }
@@ -46,16 +48,16 @@ final class TaskApi
         try {
             if ($idSegment === null) {
                 return match ($method) {
-                    'GET' => $this->list($query),
-                    'POST' => $this->create($this->decode($rawBody)),
+                    'GET' => $this->list($query, $legacy),
+                    'POST' => $this->create($this->decode($rawBody), $legacy),
                     default => $this->methodNotAllowed(['GET', 'POST']),
                 };
             }
             $id = (int) $idSegment;
             return match ($method) {
-                'GET' => $this->show($id),
-                'PUT' => $this->update($id, $this->decode($rawBody), true),
-                'PATCH' => $this->update($id, $this->decode($rawBody), false),
+                'GET' => $this->show($id, $legacy),
+                'PUT' => $this->update($id, $this->decode($rawBody), true, $legacy),
+                'PATCH' => $this->update($id, $this->decode($rawBody), false, $legacy),
                 'DELETE' => $this->delete($id),
                 default => $this->methodNotAllowed(['GET', 'PUT', 'PATCH', 'DELETE']),
             };
@@ -71,7 +73,7 @@ final class TaskApi
     }
 
     /** @param array<string,mixed> $query */
-    private function list(array $query): array
+    private function list(array $query, bool $legacy): array
     {
         $errors = [];
         $category = null;
@@ -83,9 +85,9 @@ final class TaskApi
         }
         $status = null;
         if (isset($query['status'])) {
-            $status = is_string($query['status']) ? Status::tryFrom($query['status']) : null;
+            $status = $this->parseStatus($query['status'], $legacy);
             if ($status === null) {
-                $errors['status'] = 'Filtre invalide : a_faire, en_cours ou terminee.';
+                $errors['status'] = $this->statusMessage($legacy);
             }
         }
         if ($errors !== []) {
@@ -96,39 +98,44 @@ final class TaskApi
         $requirements = $this->tasks->requirementsFor(array_map(static fn(Task $t): int => (int) $t->id, $tasks));
         return $this->ok(200, [
             'data' => array_map(
-                fn(Task $t): array => $this->present($t, $requirements[$t->id] ?? []),
+                fn(Task $t): array => $this->present($t, $requirements[$t->id] ?? [], $legacy),
                 $tasks,
             ),
         ]);
     }
 
-    private function show(int $id): array
+    private function show(int $id, bool $legacy): array
     {
         $task = $this->tasks->find($id);
-        return $task === null ? $this->notFound() : $this->ok(200, ['data' => $this->presentWithRequirements($task)]);
+        return $task === null ? $this->notFound() : $this->ok(200, ['data' => $this->presentWithRequirements($task, $legacy)]);
     }
 
     /** @param array<string,mixed> $data */
-    private function create(array $data): array
+    private function create(array $data, bool $legacy): array
     {
+        return SchedulingPersistence::atomic(
+            $this->tasks->pdo(),
+            fn(): array => $this->createLocked($data, $legacy),
+        );
+    }
+
+    /** @param array<string,mixed> $data */
+    private function createLocked(array $data, bool $legacy): array
+    {
+        if (array_key_exists('status', $data)) {
+            $status = $this->parseStatus($data['status'], $legacy);
+            if ($status === null) {
+                throw new ValidationException(['status' => $this->statusMessage($legacy)]);
+            }
+            $data['status'] = $status->value;
+        }
         $task = Task::create($this->withProjectCategory($data));
         $requiredIds = $this->requiredIds($data);
 
-        $pdo = $this->tasks->pdo();
-        $pdo->beginTransaction();
-        try {
-            $task = $this->tasks->insert($task);
-            if ($requiredIds !== null) {
-                $this->dependencies->replaceRequirements((int) $task->id, $requiredIds);
-            }
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            $this->rollBack();
-            throw $e;
-        }
+        $task = $this->tasks->insert($task, $requiredIds);
 
-        $response = $this->ok(201, ['data' => $this->presentWithRequirements($task)]);
-        $response['headers']['Location'] = '/api/tasks/' . $task->id;
+        $response = $this->ok(201, ['data' => $this->presentWithRequirements($task, $legacy)]);
+        $response['headers']['Location'] = ($legacy ? '/api/tasks/' : '/api/v1/tasks/') . $task->id;
         return $response;
     }
 
@@ -138,56 +145,46 @@ final class TaskApi
      *
      * @param array<string,mixed> $data
      */
-    private function update(int $id, array $data, bool $replace): array
+    private function update(int $id, array $data, bool $replace, bool $legacy): array
+    {
+        return SchedulingPersistence::atomic(
+            $this->tasks->pdo(),
+            fn(): array => $this->updateLocked($id, $data, $replace, $legacy),
+        );
+    }
+
+    /** @param array<string,mixed> $data */
+    private function updateLocked(int $id, array $data, bool $replace, bool $legacy): array
     {
         $task = $this->tasks->find($id);
         if ($task === null) {
             return $this->notFound();
         }
 
-        $fields = ['title', 'category', 'importance', 'due_date', 'recurrence', 'duration_minutes', 'description', 'project', 'conclusions'];
+        $fields = ['title', 'category', 'importance', 'due_date', 'recurrence', 'duration_minutes', 'description', 'project', 'conclusions', 'scheduled_start', 'scheduled_end'];
         $changes = array_intersect_key($data, array_flip($fields));
         if ($replace) {
             $changes += array_fill_keys($fields, null);
         }
-        $updated = $task->with($this->withProjectCategory($changes, $task->project));
-
         $target = null;
         if (array_key_exists('status', $data)) {
-            $target = is_string($data['status']) ? Status::tryFrom($data['status']) : null;
+            $target = $this->parseStatus($data['status'], $legacy);
             if ($target === null) {
-                throw new ValidationException(['status' => 'Le statut doit être : a_faire, en_cours ou terminee.']);
+                throw new ValidationException(['status' => $this->statusMessage($legacy)]);
             }
+            $changes['status'] = $target->value;
         }
+        $updated = $task->with($this->withProjectCategory($changes, $task->project));
         $requiredIds = $this->requiredIds($data);
 
-        $next = null;
-        if ($target !== null && $target !== $task->status) {
-            $updated = match ($target) {
-                Status::EnCours => $updated->start(),
-                Status::Terminee => $updated->complete(),
-                Status::AFaire => $updated->reopen(),
-            };
-            $next = $target === Status::Terminee ? $updated->nextOccurrence() : null;
-        }
+        $next = $target === Status::Terminee && $target !== $task->status ? $updated->nextOccurrence() : null;
 
-        $pdo = $this->tasks->pdo();
-        $pdo->beginTransaction();
-        try {
-            $this->tasks->update($updated);
-            if ($requiredIds !== null) {
-                $this->dependencies->replaceRequirements($id, $requiredIds);
-            }
-            $next = $next === null ? null : $this->tasks->insert($next);
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            $this->rollBack();
-            throw $e;
-        }
+        $this->tasks->updateWithRequirements($updated, $requiredIds);
+        $next = $next === null ? null : $this->tasks->insert($next);
 
-        $body = ['data' => $this->presentWithRequirements($updated)];
+        $body = ['data' => $this->presentWithRequirements($updated, $legacy)];
         if ($next !== null) {
-            $body['next_occurrence'] = $this->presentWithRequirements($next);
+            $body['next_occurrence'] = $this->presentWithRequirements($next, $legacy);
         }
         return $this->ok(200, $body);
     }
@@ -272,26 +269,60 @@ final class TaskApi
     }
 
     /** @return array<string,mixed> */
-    private function presentWithRequirements(Task $task): array
+    private function presentWithRequirements(Task $task, bool $legacy): array
     {
-        return $this->present($task, $this->tasks->requirementsFor([(int) $task->id])[$task->id] ?? []);
+        return $this->present($task, $this->tasks->requirementsFor([(int) $task->id])[$task->id] ?? [], $legacy);
     }
 
     /**
      * @param list<array{id:int,title:string,status:string}> $requirements
      * @return array<string,mixed>
      */
-    private function present(Task $task, array $requirements): array
+    private function present(Task $task, array $requirements, bool $legacy): array
     {
-        return $task->toArray() + ['requirements' => $requirements];
+        $data = $task->toArray();
+        if ($legacy) {
+            $data['status'] = $this->legacyStatus($data['status']);
+            foreach ($requirements as &$requirement) {
+                $requirement['status'] = $this->legacyStatus($requirement['status']);
+            }
+            unset($requirement);
+        }
+        return $data + ['requirements' => $requirements];
     }
 
-    private function rollBack(): void
+    private function legacyStatus(string $status): string
     {
-        $pdo = $this->tasks->pdo();
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
+        return match ($status) {
+            'todo' => 'a_faire',
+            'in_progress' => 'en_cours',
+            'done' => 'terminee',
+            default => $status,
+        };
+    }
+
+    private function parseStatus(mixed $value, bool $legacy): ?Status
+    {
+        if (!is_string($value)) {
+            return null;
         }
+        if ($legacy) {
+            $value = match ($value) {
+                'a_faire' => 'todo',
+                'en_cours' => 'in_progress',
+                'terminee' => 'done',
+                'scheduled' => 'scheduled',
+                default => '',
+            };
+        }
+        return Status::tryFrom($value);
+    }
+
+    private function statusMessage(bool $legacy): string
+    {
+        return $legacy
+            ? 'Le statut doit être : a_faire, scheduled, en_cours ou terminee.'
+            : 'Le statut doit être : todo, scheduled, in_progress ou done.';
     }
 
     /** @param array<string,mixed> $body */

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Task;
 
 use PDO;
-use Throwable;
 
 /**
  * Persistance des dépendances (table `task_dependency`) avec refus des cycles.
@@ -25,26 +24,23 @@ final class DependencyRepository
      */
     public function add(int $taskId, int $requiredId): void
     {
-        $owns = !$this->pdo->inTransaction();
-        $owns && $this->pdo->beginTransaction();
-        try {
-            // Verrou de table : sérialise les ajouts pour que deux requêtes concurrentes ne créent pas un cycle.
-            $this->pdo->exec('LOCK TABLE task_dependency IN SHARE ROW EXCLUSIVE MODE');
+        SchedulingPersistence::atomic($this->pdo, function () use ($taskId, $requiredId): void {
+            $this->lockTable();
             $this->graph()->add($taskId, $requiredId);
             $this->pdo->prepare(
                 'INSERT INTO task_dependency (task_id, required_task_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
             )->execute([$taskId, $requiredId]);
-            $owns && $this->pdo->commit();
-        } catch (Throwable $e) {
-            $owns && $this->pdo->rollBack();
-            throw $e;
-        }
+            SchedulingPersistence::validateDependencies($this->pdo);
+        });
     }
 
     public function remove(int $taskId, int $requiredId): void
     {
-        $this->pdo->prepare('DELETE FROM task_dependency WHERE task_id = ? AND required_task_id = ?')
-            ->execute([$taskId, $requiredId]);
+        SchedulingPersistence::atomic($this->pdo, function () use ($taskId, $requiredId): void {
+            $this->lockTable();
+            $this->pdo->prepare('DELETE FROM task_dependency WHERE task_id = ? AND required_task_id = ?')
+                ->execute([$taskId, $requiredId]);
+        });
     }
 
     /**
@@ -55,10 +51,8 @@ final class DependencyRepository
      */
     public function replaceRequirements(int $taskId, array $requiredIds): void
     {
-        $owns = !$this->pdo->inTransaction();
-        $owns && $this->pdo->beginTransaction();
-        try {
-            $this->pdo->exec('LOCK TABLE task_dependency IN SHARE ROW EXCLUSIVE MODE');
+        SchedulingPersistence::atomic($this->pdo, function () use ($taskId, $requiredIds): void {
+            $this->lockTable();
             $this->pdo->prepare('DELETE FROM task_dependency WHERE task_id = ?')->execute([$taskId]);
             $graph = $this->graph();
             $insert = $this->pdo->prepare('INSERT INTO task_dependency (task_id, required_task_id) VALUES (?, ?) ON CONFLICT DO NOTHING');
@@ -66,10 +60,14 @@ final class DependencyRepository
                 $graph->add($taskId, $requiredId);
                 $insert->execute([$taskId, $requiredId]);
             }
-            $owns && $this->pdo->commit();
-        } catch (Throwable $e) {
-            $owns && $this->pdo->rollBack();
-            throw $e;
+            SchedulingPersistence::validateDependencies($this->pdo);
+        });
+    }
+
+    private function lockTable(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->pdo->exec('LOCK TABLE task_dependency IN SHARE ROW EXCLUSIVE MODE');
         }
     }
 

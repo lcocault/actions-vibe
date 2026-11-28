@@ -33,8 +33,13 @@ http://localhost:8080/ : liste filtrable des tâches, création, édition, suppr
 
 ## API REST
 
-`/api/tasks` (JSON) : mêmes routes, avec un en-tête d'authentification obligatoire.
-Champs : `title`, `category`, `importance` (`Mineure` par défaut, `Majeure` ou `Critique` ; migration `migrations/005_task_importance.sql` à appliquer à la main sur une base existante), `due_date` (AAAA-MM-JJ), `recurrence`, `duration_minutes`, `description`, `project`, `conclusions`, `status`, `requirements` (ids des prérequis). Test : `docker compose exec app php tests/ApiTest.php http://localhost`.
+`/api/tasks` et `/api/v1/tasks` (JSON) : `GET` (filtres `category`, `status`), `POST` et `GET|PUT|PATCH|DELETE /{id}`, avec authentification obligatoire. Champs : `title`, `category`, `importance` (`Mineure` par défaut), `due_date` (AAAA-MM-JJ), `recurrence`, `duration_minutes`, `description`, `project`, `conclusions`, `status`, `requirements` (ids des prérequis), `scheduled_start`, `scheduled_end`. Les réponses incluent aussi `overdue` (créneau planifié terminé ou dépassé, calculé à la lecture).
+
+Sur `/api/v1/tasks`, les statuts sont `todo`, `scheduled`, `in_progress`, `done`. `/api/tasks` et les outils MCP existants conservent les noms `a_faire`, `scheduled`, `en_cours`, `terminee`, y compris dans les prérequis et les filtres. Le workflow est désormais `todo → scheduled → in_progress → done`, avec retour `scheduled → todo` ; les anciennes transitions directes ne sont plus autorisées.
+
+Pour planifier, envoyer par exemple `PATCH /api/v1/tasks/123` avec `{"status":"scheduled","scheduled_start":"2026-11-28T09:00:00Z","scheduled_end":"2026-11-28T10:00:00Z"}`. Les instants sont RFC 3339 à la seconde avec fuseau explicite et retournés en UTC. La fin doit suivre le début ; les plages sont semi-ouvertes `[début, fin)`. Les conflits et prérequis sont validés par les mêmes règles pour REST, MCP et le portail. `PATCH` avec `{"status":"todo"}` déplanifie et efface les bornes ; le passage à `in_progress` les efface également. La durée estimée reste indépendante. Le portail affiche le créneau et permet de le démarrer ou déplanifier ; son formulaire de planification fera l'objet d'une livraison séparée.
+
+Sur une base existante, sauvegarder puis appliquer les migrations numérotées manquantes, notamment `migrations/007_task_scheduling.sql` après les migrations précédentes. Le script inverse `bin/rollback_007_task_scheduling.sql` s'exécute uniquement manuellement, après sauvegarde et déplanification explicite de toutes les tâches : il refuse de s'exécuter tant que des tâches sont `scheduled`. Test : `docker compose exec app php tests/ApiTest.php http://localhost`.
 
 ### Créneaux réservés
 

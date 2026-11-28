@@ -132,6 +132,13 @@ check('update_task partiel', !$err && $b['data']['description'] === 'Détail' &&
 [$err, $b] = tool('update_task', ['id' => $a, 'requirements' => [$t]]);
 check('update_task cycle -> isError dependency_cycle', $err && $b['error']['code'] === 'dependency_cycle');
 [$err, $b] = tool('update_task', ['id' => $t, 'status' => 'terminee']);
+check('transition directe refusée', $err && ($b['error']['code'] ?? '') === 'invalid_transition');
+tool('update_task', ['id' => $t, 'requirements' => []]);
+[$err, $b] = tool('update_task', ['id' => $t, 'status' => 'scheduled', 'scheduled_start' => '2091-01-01T10:00:00+01:00', 'scheduled_end' => '2091-01-01T11:00:00+01:00']);
+check('MCP planifie et expose les bornes UTC', !$err && $b['data']['status'] === 'scheduled' && $b['data']['scheduled_start'] === '2091-01-01T09:00:00Z' && $b['data']['overdue'] === false);
+[$err, $b] = tool('update_task', ['id' => $t, 'status' => 'en_cours']);
+check('MCP démarre et efface les bornes', !$err && $b['data']['status'] === 'en_cours' && $b['data']['scheduled_end'] === null);
+[$err, $b] = tool('update_task', ['id' => $t, 'status' => 'terminee']);
 $next = $b['next_occurrence']['id'] ?? 0;
 check('update_task clôture périodique -> occurrence suivante', !$err && ($b['next_occurrence']['due_date'] ?? '') === '2026-02-28');
 

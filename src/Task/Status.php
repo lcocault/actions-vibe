@@ -4,23 +4,40 @@ declare(strict_types=1);
 
 namespace App\Task;
 
-/**
- * Cycle de vie : à faire -> en cours -> terminée.
- * Retours autorisés : en cours -> à faire (abandon), terminée -> à faire (réouverture).
- */
 enum Status: string
 {
-    case AFaire = 'a_faire';
-    case EnCours = 'en_cours';
-    case Terminee = 'terminee';
+    case Todo = 'todo';
+    case Scheduled = 'scheduled';
+    case InProgress = 'in_progress';
+    case Done = 'done';
+
+    public const AFaire = self::Todo;
+    public const EnCours = self::InProgress;
+    public const Terminee = self::Done;
+
+    public static function parse(string $value): ?self
+    {
+        return match ($value) {
+            'a_faire' => self::Todo,
+            'en_cours' => self::InProgress,
+            'terminee' => self::Done,
+            default => self::tryFrom($value),
+        };
+    }
+
+    public static function fromInput(string $value): self
+    {
+        return self::parse($value) ?? throw new \ValueError("Invalid task status: $value");
+    }
 
     /** @return list<self> */
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::AFaire => [self::EnCours, self::Terminee],
-            self::EnCours => [self::AFaire, self::Terminee],
-            self::Terminee => [self::AFaire],
+            self::Todo => [self::Scheduled],
+            self::Scheduled => [self::Todo, self::InProgress],
+            self::InProgress => [self::Done],
+            self::Done => [],
         };
     }
 

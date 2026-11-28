@@ -49,6 +49,17 @@ function callWithoutAuthentication(string $path = '/api/tasks'): array
     return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true)];
 }
 
+/** @return array{0:bool,1:array<string,mixed>} */
+function mcpTool(string $name, array $arguments): array
+{
+    [, $response] = call('POST', '/mcp', [
+        'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+        'params' => ['name' => $name, 'arguments' => $arguments],
+    ]);
+    $result = $response['result'] ?? [];
+    return [(bool) ($result['isError'] ?? true), json_decode($result['content'][0]['text'] ?? '{}', true)];
+}
+
 [$s, $b] = callWithoutAuthentication();
 check('API sans jeton -> 401', $s === 401 && ($b['error']['code'] ?? '') === 'unauthorized');
 [$s, $b] = callWithoutAuthentication('/api/v1/reserved-slots?start=2026-11-28T00%3A00%3A00Z&end=2026-11-29T00%3A00%3A00Z');
@@ -116,14 +127,20 @@ check('prérequis inexistant -> 422', $s === 422 && isset($b['error']['details']
 check('POST en échec n\'a rien créé', count(array_filter($b['data'], fn($x) => $x['title'] === 'x')) === 0);
 
 [$s, $b] = call('GET', "/api/tasks/$t");
-check('GET détail avec prérequis', $s === 200 && $b['data']['title'] === 'Principale' && $b['data']['requirements'][0]['title'] === 'Prérequis');
+check('GET détail avec prérequis historique', $s === 200 && $b['data']['title'] === 'Principale' && $b['data']['requirements'][0]['title'] === 'Prérequis' && $b['data']['requirements'][0]['status'] === 'a_faire');
+[$s, $b] = call('GET', "/api/v1/tasks/$t");
+check('GET v1 détail avec statut de prérequis canonique', $s === 200 && $b['data']['status'] === 'todo' && $b['data']['requirements'][0]['status'] === 'todo');
+[$s, $b] = call('GET', '/api/v1/tasks?status=todo');
+check('filtre v1 canonique', $s === 200 && in_array($t, array_column($b['data'], 'id'), true));
 [$s] = call('GET', '/api/tasks/999999');
 check('GET inconnu -> 404', $s === 404);
 [$s] = call('GET', '/api/tasks/abc');
 check('GET id non numérique -> 404', $s === 404);
 
 [$s, $b] = call('GET', '/api/tasks?category=Perso');
-check('liste filtrée par catégorie', $s === 200 && array_column($b['data'], 'id') === [$t] && count($b['data'][0]['requirements']) === 1);
+$filtered = array_values(array_filter($b['data'], static fn(array $task): bool => $task['id'] === $t));
+check('liste filtrée par catégorie', $s === 200 && count($filtered) === 1 && count($filtered[0]['requirements']) === 1
+    && count(array_filter($b['data'], static fn(array $task): bool => $task['category'] !== 'Perso')) === 0);
 [$s] = call('GET', '/api/tasks?status=nimporte');
 check('filtre invalide -> 422', $s === 422);
 
@@ -143,7 +160,38 @@ check('cycle refusé -> 409', $s === 409 && $b['error']['code'] === 'dependency_
 call('PATCH', "/api/tasks/$a", ['requirements' => []]);
 
 [$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'en_cours']);
+check('transition directe interdite -> 409', $s === 409 && $b['error']['code'] === 'invalid_transition');
+[$s, $b] = call('PATCH', "/api/v1/tasks/$t", ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T09:00:00Z', 'scheduled_end' => '2090-01-01T09:00:00Z']);
+check('planification avec fin non postérieure refusée', $s === 422 && isset($b['error']['details']['schedule']));
+[$s, $b] = call('PATCH', "/api/v1/tasks/$t", ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T09:00:00+01:00', 'scheduled_end' => '2090-01-01T09:00:30+01:00']);
+check('planification v1 normalisée UTC sans projet', $s === 200 && $b['data']['status'] === 'scheduled'
+    && $b['data']['scheduled_start'] === '2090-01-01T08:00:00Z' && $b['data']['scheduled_end'] === '2090-01-01T08:00:30Z' && $b['data']['overdue'] === false);
+[$s, $b] = call('POST', '/api/tasks', ['title' => 'Conflit interface', 'category' => 'Pro']);
+$conflictTask = $b['data']['id'] ?? 0;
+$conflictInput = ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T08:00:00Z', 'scheduled_end' => '2090-01-01T08:00:30Z'];
+[$s, $restError] = call('PATCH', "/api/tasks/$conflictTask", $conflictInput);
+[$err, $mcpError] = mcpTool('update_task', ['id' => $conflictTask] + $conflictInput);
+check('refus conflit tâche identique REST et MCP', $s === 422 && $err && $restError['error'] === $mcpError['error']
+    && str_contains($restError['error']['details']['schedule'] ?? '', 'Remplacée'));
+$conflictSlot = 'api-cross-' . bin2hex(random_bytes(4));
+call('POST', '/api/v1/reserved-slots', ['title' => 'Réunion conflit interface', 'category' => 'Perso',
+    'external_id' => $conflictSlot, 'starts_at' => '2090-01-01T11:00:00Z', 'ends_at' => '2090-01-01T12:00:00Z']);
+$conflictInput['scheduled_start'] = '2090-01-01T11:00:00Z';
+$conflictInput['scheduled_end'] = '2090-01-01T12:00:00Z';
+[$s, $restError] = call('PATCH', "/api/tasks/$conflictTask", $conflictInput);
+[$err, $mcpError] = mcpTool('update_task', ['id' => $conflictTask] + $conflictInput);
+check('refus conflit réunion identique REST et MCP', $s === 422 && $err && $restError['error'] === $mcpError['error']
+    && str_contains($restError['error']['details']['schedule'] ?? '', 'Réunion conflit interface'));
+call('DELETE', '/api/v1/reserved-slots/Perso/' . rawurlencode($conflictSlot));
+call('DELETE', "/api/tasks/$conflictTask");
+[$s, $b] = call('GET', "/api/v1/tasks/$t");
+check('lecture v1 et prérequis utilisent statuts canoniques', $s === 200 && $b['data']['status'] === 'scheduled');
+[$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'a_faire']);
+check('déplanification efface la plage', $s === 200 && $b['data']['status'] === 'a_faire' && $b['data']['scheduled_start'] === null && $b['data']['scheduled_end'] === null);
+call('PATCH', "/api/tasks/$t", ['status' => 'scheduled', 'scheduled_start' => '2090-01-01T08:00:00Z', 'scheduled_end' => '2090-01-01T09:00:00Z']);
+[$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'en_cours']);
 check('transition en cours', $s === 200 && $b['data']['status'] === 'en_cours');
+check('démarrage efface la plage', $b['data']['scheduled_start'] === null && $b['data']['scheduled_end'] === null);
 [$s, $b] = call('PATCH', "/api/tasks/$t", ['status' => 'bof']);
 check('statut invalide -> 422', $s === 422);
 

@@ -7,6 +7,9 @@
     <dt>Date butée</dt><dd class="<?= View::isOverdue($task) ? 'overdue' : '' ?>"><?= $task['due_date'] ? View::h(View::date($task['due_date'])) : '—' ?></dd>
     <dt>Périodicité</dt><dd><?= $task['recurrence'] ? View::h(View::RECURRENCE_LABELS[$task['recurrence']]) : '—' ?></dd>
     <dt>Durée estimée</dt><dd><?= $task['duration_minutes'] ? View::h(View::duration($task['duration_minutes'])) : '—' ?></dd>
+    <?php if ($task['scheduled_start'] !== null): ?>
+        <dt>Planification</dt><dd><?= View::h(View::dateTime($task['scheduled_start'])) ?> – <?= View::h(View::dateTime($task['scheduled_end'])) ?> (Europe/Paris)<?= $task['overdue'] ? ' — créneau dépassé' : '' ?></dd>
+    <?php endif; ?>
     <?php if ($task['completed_at']): ?>
         <dt>Terminée le</dt><dd><?= View::h(View::date($task['completed_at'])) ?></dd>
     <?php endif; ?>
