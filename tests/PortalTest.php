@@ -118,5 +118,19 @@ $errorPage = $portal->handle('GET', '/tasks/3')['body'];
 check('portail refuse la réouverture d’un prérequis avec le motif commun', $apiError['status'] === 422
     && str_contains($errorPage, htmlspecialchars($apiError['body']['error']['details']['requirements'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
     && $pdo->query('SELECT status FROM task WHERE id = 3')->fetchColumn() === 'done');
+$pdo->exec("CREATE TRIGGER reject_next BEFORE INSERT ON task
+    WHEN NEW.title = 'Récurrence atomique' AND NEW.due_date = '2026-02-28'
+    BEGIN SELECT RAISE(ABORT, 'échec occurrence'); END");
+$failed = false;
+try {
+    $api->handle('POST', '/api/v1/tasks', [], json_encode([
+        'title' => 'Récurrence atomique', 'category' => 'Pro', 'status' => 'done',
+        'due_date' => '2026-01-31', 'recurrence' => 'mensuelle',
+    ]));
+} catch (PDOException) {
+    $failed = true;
+}
+check('échec de création de l’occurrence annule aussi la tâche terminée', $failed
+    && (int) $pdo->query("SELECT count(*) FROM task WHERE title = 'Récurrence atomique'")->fetchColumn() === 0);
 
 exit($failures === 0 ? 0 : 1);

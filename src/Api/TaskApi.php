@@ -133,8 +133,13 @@ final class TaskApi
         $requiredIds = $this->requiredIds($data);
 
         $task = $this->tasks->insert($task, $requiredIds);
-
-        $response = $this->ok(201, ['data' => $this->presentWithRequirements($task, $legacy)]);
+        $next = $task->status === Status::Done ? $task->nextOccurrence() : null;
+        $next = $next === null ? null : $this->tasks->insert($next);
+        $body = ['data' => $this->presentWithRequirements($task, $legacy)];
+        if ($next !== null) {
+            $body['next_occurrence'] = $this->presentWithRequirements($next, $legacy);
+        }
+        $response = $this->ok(201, $body);
         $response['headers']['Location'] = ($legacy ? '/api/tasks/' : '/api/v1/tasks/') . $task->id;
         return $response;
     }

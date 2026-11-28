@@ -104,6 +104,17 @@ call('DELETE', '/api/v1/reserved-slots/Pro/' . rawurlencode($slotId . '-valid'))
 $a = $b['data']['id'] ?? 0;
 check('POST crée (201, Location)', $s === 201 && ($h['location'] ?? '') === "/api/tasks/$a" && $b['data']['status'] === 'a_faire');
 check('importance par défaut : Mineure', ($b['data']['importance'] ?? '') === 'Mineure');
+[$s, $b] = call('POST', '/api/v1/tasks', ['title' => 'Créée terminée', 'category' => 'Pro',
+    'status' => 'done', 'due_date' => '2026-01-31', 'recurrence' => 'mensuelle']);
+check('POST terminé périodique crée une occurrence', $s === 201 && $b['data']['status'] === 'done'
+    && $b['data']['completed_at'] !== null && ($b['next_occurrence']['status'] ?? '') === 'todo'
+    && ($b['next_occurrence']['due_date'] ?? '') === '2026-02-28');
+call('DELETE', '/api/v1/tasks/' . ($b['next_occurrence']['id'] ?? 0));
+call('DELETE', '/api/v1/tasks/' . ($b['data']['id'] ?? 0));
+[$s, $b] = call('POST', '/api/tasks', ['title' => 'Créée terminée sans récurrence', 'category' => 'Pro', 'status' => 'terminee']);
+check('POST terminé non périodique ne crée pas d’occurrence', $s === 201 && $b['data']['status'] === 'terminee'
+    && $b['data']['completed_at'] !== null && !isset($b['next_occurrence']));
+call('DELETE', '/api/tasks/' . ($b['data']['id'] ?? 0));
 [$s, $b] = call('POST', '/api/tasks', ['title' => 'Urgente', 'category' => 'Pro', 'importance' => 'Critique']);
 check('POST avec importance Critique', $s === 201 && $b['data']['importance'] === 'Critique');
 $imp = $b['data']['id'] ?? 0;
