@@ -1,12 +1,26 @@
 <?php use App\Web\View; ?>
 <h1>Agenda</h1>
+<form method="get" action="/agenda" class="filters">
+    <input type="hidden" name="semaine" value="<?= View::h($week) ?>">
+    <label>Catégorie
+        <select name="categorie">
+            <option value="">Toutes</option>
+            <?php foreach (['Pro', 'Perso'] as $value): ?>
+                <option value="<?= $value ?>"<?= $category === $value ? ' selected' : '' ?>><?= $value ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
+    <button type="submit">Filtrer</button>
+    <?php if ($category !== null): ?><a href="/agenda?semaine=<?= View::h($week) ?>">Toutes</a><?php endif; ?>
+</form>
 <div class="agenda-nav">
-    <a class="btn-small" href="/agenda?semaine=<?= View::h($previousWeek) ?>">← Semaine précédente</a>
+    <?php $filter = $category === null ? '' : '&amp;categorie=' . rawurlencode($category); ?>
+    <a class="btn-small" href="/agenda?semaine=<?= View::h($previousWeek) ?><?= $filter ?>">← Semaine précédente</a>
     <strong>Semaine <?= View::h($week) ?></strong>
-    <a class="btn-small" href="/agenda?semaine=<?= View::h($nextWeek) ?>">Semaine suivante →</a>
+    <a class="btn-small" href="/agenda?semaine=<?= View::h($nextWeek) ?><?= $filter ?>">Semaine suivante →</a>
 </div>
 <?php if ($week !== $todayWeek): ?>
-    <p><a href="/agenda?semaine=<?= View::h($todayWeek) ?>">Aujourd'hui</a></p>
+    <p><a href="/agenda?semaine=<?= View::h($todayWeek) ?><?= $filter ?>">Aujourd'hui</a></p>
 <?php endif; ?>
 <?php if (!$hasItems): ?>
     <p class="empty">Aucune réunion ni tâche planifiée cette semaine.</p>

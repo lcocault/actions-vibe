@@ -8,6 +8,7 @@ use App\Api\ProjectApi;
 use App\Api\TaskApi;
 use App\Agenda\ReservedSlotRepository;
 use App\Auth;
+use App\Task\Category;
 use App\Task\Eisenhower;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -189,6 +190,14 @@ final class Portal
     private function agenda(array $query): array
     {
         $zone = new DateTimeZone('Europe/Paris');
+        $category = null;
+        if (array_key_exists('categorie', $query)) {
+            $rawCategory = $query['categorie'] ?? null;
+            $category = $rawCategory === '' ? null : (is_string($rawCategory) ? Category::tryFrom($rawCategory) : null);
+            if ($rawCategory !== '' && $category === null) {
+                return $this->page(422, 'Agenda', 'error', ['message' => 'La catégorie doit être « Pro » ou « Perso ».']);
+            }
+        }
         $week = is_string($query['semaine'] ?? null) && preg_match('/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/D', $query['semaine'])
             ? $query['semaine']
             : (new DateTimeImmutable('now', $zone))->format('o-\WW');
@@ -212,7 +221,10 @@ final class Portal
         $periodEnd = $nextMonday->setTimezone(new DateTimeZone('UTC'));
 
         $tasks = array_values(array_filter(
-            $this->api->handle('GET', '/api/tasks', ['status' => 'scheduled'])['body']['data'] ?? [],
+            $this->api->handle('GET', '/api/tasks', array_filter([
+                'status' => 'scheduled',
+                'category' => $category?->value,
+            ], static fn(?string $value): bool => $value !== null))['body']['data'] ?? [],
             static function (array $task) use ($periodStart, $periodEnd): bool {
                 if ($task['scheduled_start'] === null || $task['scheduled_end'] === null) {
                     return false;
@@ -222,7 +234,7 @@ final class Portal
                 return $start < $periodEnd && $end > $periodStart;
             },
         ));
-        $meetings = $this->reservedSlots?->findAll($periodStart, $periodEnd) ?? [];
+        $meetings = $this->reservedSlots?->findAll($periodStart, $periodEnd, $category) ?? [];
         $meetingItems = array_map(static fn(\App\Agenda\ReservedSlot $slot): array => [
             'kind' => 'meeting',
             'id' => $slot->id,
@@ -276,6 +288,7 @@ final class Portal
             'previousWeek' => $previousWeek,
             'nextWeek' => $nextWeek,
             'todayWeek' => (new DateTimeImmutable('now', $zone))->format('o-\WW'),
+            'category' => $category?->value,
             'days' => $days,
             'hasItems' => $tasks !== [] || $meetingItems !== [],
         ]);

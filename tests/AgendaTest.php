@@ -38,6 +38,18 @@ $pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled
     VALUES (1, 'Tâche à cheval', 'Pro', 'Mineure', 'scheduled', '2026-12-01T22:30:00Z', '2026-12-02T01:30:00Z')");
 $pdo->exec("INSERT INTO reserved_slot (id, title, starts_at, ends_at, category, external_id)
     VALUES (1, 'Réunion conflit', '2026-12-01T23:00:00Z', '2026-12-02T00:00:00Z', 'Perso', 'meeting-1')");
+$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end)
+    VALUES
+    (2, 'Borne début', 'Pro', 'Mineure', 'scheduled', '2026-11-29T23:00:00Z', '2026-11-30T00:30:00Z'),
+    (3, 'Borne fin', 'Pro', 'Mineure', 'scheduled', '2026-12-06T23:00:00Z', '2026-12-07T00:00:00Z'),
+    (4, 'Adjacent début', 'Perso', 'Mineure', 'scheduled', '2026-11-29T22:00:00Z', '2026-11-29T23:00:00Z'),
+    (5, 'Dépassement', 'Pro', 'Mineure', 'scheduled', '2020-12-08T10:00:00Z', '2020-12-08T11:00:00Z'),
+    (6, 'Passage été', 'Pro', 'Mineure', 'scheduled', '2026-03-29T00:30:00Z', '2026-03-29T02:30:00Z'),
+    (7, 'Passage hiver', 'Perso', 'Mineure', 'scheduled', '2026-10-25T00:30:00Z', '2026-10-25T02:30:00Z')");
+$pdo->exec("INSERT INTO reserved_slot (id, title, starts_at, ends_at, category, external_id)
+    VALUES
+    (2, 'Borne réunion', '2026-12-06T22:30:00Z', '2026-12-06T23:30:00Z', 'Perso', 'meeting-2'),
+    (3, 'Adjacent réunion', '2026-12-06T23:00:00Z', '2026-12-07T00:00:00Z', 'Pro', 'meeting-3')");
 
 $projects = new ProjectRepository($pdo);
 $portal = new Portal(
@@ -51,8 +63,27 @@ $body = $portal->handle('GET', '/agenda', ['semaine' => '2026-W49'])['body'];
 check('agenda navigable par semaine ISO', str_contains($body, 'semaine=2026-W48') && str_contains($body, 'semaine=2026-W50'));
 check('tâche et réunion portent un libellé de catégorie', str_contains($body, 'Tâche · Pro') && str_contains($body, 'Réunion · Perso'));
 check('plage à cheval et conflit signalés', substr_count($body, 'Tâche à cheval') === 2 && str_contains($body, 'Conflit avec'));
+check('bornes de période incluses et intervalles adjacents exclus',
+    str_contains($body, 'Borne début') && !str_contains($body, 'Borne fin') && !str_contains($body, 'Adjacent début')
+    && str_contains($body, 'Borne réunion') && !str_contains($body, 'Adjacent réunion'));
+check('filtre Pro et conservation dans la navigation',
+    str_contains($portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => 'Pro'])['body'], 'categorie=Pro')
+    && !str_contains($portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => 'Pro'])['body'], 'Réunion conflit'));
+check('filtre Perso', str_contains(
+    $portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => 'Perso'])['body'],
+    'Réunion conflit',
+));
+check('filtre toutes accepté', $portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => ''])['status'] === 200);
+check('catégorie invalide refusée', $portal->handle('GET', '/agenda', ['categorie' => 'Autre'])['status'] === 422);
 
 $empty = $portal->handle('GET', '/agenda', ['semaine' => '2027-W01'])['body'];
 check('semaine vide explicitement signalée', str_contains($empty, 'Aucune réunion ni tâche planifiée cette semaine.'));
+
+$summer = $portal->handle('GET', '/agenda', ['semaine' => '2026-W13'])['body'];
+check('heure dété affichée le bon jour', str_contains($summer, 'Passage été') && str_contains($summer, '01:30–04:30'));
+$winter = $portal->handle('GET', '/agenda', ['semaine' => '2026-W43'])['body'];
+check('heure dhiver affichée le bon jour', str_contains($winter, 'Passage hiver') && str_contains($winter, '02:30–03:30'));
+$overdue = $portal->handle('GET', '/agenda', ['semaine' => '2020-W50'])['body'];
+check('plage dépassée signalée', str_contains($overdue, 'Dépassement') && str_contains($overdue, 'Créneau dépassé'));
 
 exit($failures === 0 ? 0 : 1);
