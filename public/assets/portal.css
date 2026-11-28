@@ -59,6 +59,18 @@ h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .matrix .cell-hot { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
 .matrix .count { font-size: 1.4rem; font-weight: 700; text-decoration: none; padding: .1rem .6rem; border-radius: 6px; border: 1px solid var(--line); }
 .matrix td.cell { text-align: center; }
+.agenda-nav { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.agenda-nav strong { font-size: 1.1rem; }
+.agenda-days { display: grid; grid-template-columns: repeat(7, minmax(9rem, 1fr)); gap: .5rem; overflow-x: auto; }
+.agenda-day { min-width: 9rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; }
+.agenda-day h2 { margin: 0 0 .6rem; font-size: 1rem; }
+.agenda-item { display: block; margin: .45rem 0; padding: .45rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 5px; }
+.agenda-item.meeting { border-left-color: var(--ok); }
+.agenda-item.conflict { border-color: var(--danger); border-left-color: var(--danger); }
+.agenda-item.overdue { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
+.agenda-item a { font-weight: 600; }
+.agenda-item small { display: block; }
+.agenda-label { font-size: .75rem; font-weight: 600; }
 @media (max-width: 700px) {
     main { padding: .75rem; }
     .top { flex-direction: column; align-items: stretch; gap: .5rem; }
