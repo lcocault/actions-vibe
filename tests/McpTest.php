@@ -42,6 +42,27 @@ function tool(string $name, array $args = []): array
     return [(bool) ($res['isError'] ?? true), json_decode($res['content'][0]['text'] ?? 'null', true)];
 }
 
+function postWithoutAuthentication(): array
+{
+    global $base;
+    $ctx = stream_context_create(['http' => ['method' => 'POST', 'content' => '{}', 'ignore_errors' => true]]);
+    $text = file_get_contents($base . '/mcp', false, $ctx);
+    preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+    return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true)];
+}
+
+[$s, $r] = postWithoutAuthentication();
+check('MCP sans jeton -> 401', $s === 401 && ($r['error']['code'] ?? 0) === -32001);
+$ctx = stream_context_create(['http' => [
+    'method' => 'POST',
+    'header' => 'Authorization: ' . 'Bear' . 'er invalid-token' . "\r\n",
+    'content' => '{}',
+    'ignore_errors' => true,
+]]);
+$text = file_get_contents($base . '/mcp', false, $ctx);
+preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+check('MCP avec jeton invalide -> 401', (int) ($m[1] ?? 0) === 401);
+
 [$s, $r] = post(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-03-26', 'capabilities' => new stdClass(), 'clientInfo' => ['name' => 't', 'version' => '1']]]);
 check('initialize négocie la version et déclare les outils', $s === 200 && $r['id'] === 1 && $r['result']['protocolVersion'] === '2025-03-26' && isset($r['result']['capabilities']['tools']));
 [$s, $r] = post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);

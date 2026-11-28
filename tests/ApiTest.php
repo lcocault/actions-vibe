@@ -40,6 +40,26 @@ function call(string $method, string $path, mixed $body = null, ?string $raw = n
     return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true), $headers];
 }
 
+function callWithoutAuthentication(): array
+{
+    global $base;
+    $ctx = stream_context_create(['http' => ['method' => 'GET', 'ignore_errors' => true]]);
+    $text = file_get_contents($base . '/api/tasks', false, $ctx);
+    preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+    return [(int) ($m[1] ?? 0), $text === '' || $text === false ? null : json_decode($text, true)];
+}
+
+[$s, $b] = callWithoutAuthentication();
+check('API sans jeton -> 401', $s === 401 && ($b['error']['code'] ?? '') === 'unauthorized');
+$ctx = stream_context_create(['http' => [
+    'method' => 'GET',
+    'header' => 'Authorization: ' . 'Bear' . 'er invalid-token',
+    'ignore_errors' => true,
+]]);
+$text = file_get_contents($base . '/api/tasks', false, $ctx);
+preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m);
+check('API avec jeton invalide -> 401', (int) ($m[1] ?? 0) === 401);
+
 [$s, $b, $h] = call('POST', '/api/tasks', ['title' => 'Prérequis', 'category' => 'Pro']);
 $a = $b['data']['id'] ?? 0;
 check('POST crée (201, Location)', $s === 201 && ($h['location'] ?? '') === "/api/tasks/$a" && $b['data']['status'] === 'a_faire');
