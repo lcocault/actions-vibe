@@ -48,9 +48,11 @@ final class ReservedSlotRepository
             throw new \InvalidArgumentException('La fin de période doit être postérieure au début.');
         }
         $sql = 'SELECT ' . self::COLUMNS . ' FROM reserved_slot WHERE starts_at < ? AND ends_at > ?';
+        $formatBound = static fn(DateTimeImmutable $bound): string => $bound->setTimezone(new \DateTimeZone('UTC'))
+            ->format($bound->format('u') === '000000' ? 'Y-m-d\TH:i:s\Z' : 'Y-m-d\TH:i:s.u\Z');
         $params = [
-            $periodEnd->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
-            $periodStart->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            $formatBound($periodEnd),
+            $formatBound($periodStart),
         ];
         if ($category !== null) {
             $sql .= ' AND category = ?';
@@ -69,12 +71,19 @@ final class ReservedSlotRepository
      */
     public function findConflictingScheduledTasks(ReservedSlot $slot): array
     {
-        $stmt = $this->pdo->prepare(
-            "SELECT id, title, scheduled_start, scheduled_end FROM task
-             WHERE status = 'scheduled' AND scheduled_start < ? AND scheduled_end > ?
-             ORDER BY scheduled_start ASC, id ASC"
-        );
-        $stmt->execute([$slot->endsAt->format('Y-m-d\TH:i:s\Z'), $slot->startsAt->format('Y-m-d\TH:i:s\Z')]);
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT id, title, scheduled_start, scheduled_end FROM task
+                 WHERE status = 'scheduled' AND scheduled_start < ? AND scheduled_end > ?
+                 ORDER BY scheduled_start ASC, id ASC"
+            );
+            $stmt->execute([$slot->endsAt->format('Y-m-d\TH:i:s\Z'), $slot->startsAt->format('Y-m-d\TH:i:s\Z')]);
+        } catch (\PDOException $e) {
+            if ($e->getCode() === '42703') {
+                return [];
+            }
+            throw $e;
+        }
         return array_map(static fn(array $row): array => [
             'id' => (int) $row['id'],
             'title' => (string) $row['title'],

@@ -75,20 +75,37 @@ try {
     check('upsert PostgreSQL idempotent', $inserted->id === $updated->id && $updated->title === 'Créneau mis à jour');
     $pdo->exec(
         "CREATE TABLE task (
-            id BIGINT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL,
-            scheduled_start TIMESTAMPTZ, scheduled_end TIMESTAMPTZ
+            id BIGINT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL
         )"
     );
+    check('conflits absents tant que le schéma de planification est absent', $repository->findConflictingScheduledTasks($updated) === []);
+    $pdo->exec('ALTER TABLE task ADD COLUMN scheduled_start TIMESTAMPTZ, ADD COLUMN scheduled_end TIMESTAMPTZ');
     $pdo->exec(
         "INSERT INTO task VALUES (1, 'Tâche planifiée', 'scheduled', '2026-11-28T10:30:00Z', '2026-11-28T11:30:00Z')"
     );
     $conflicts = $repository->findConflictingScheduledTasks($updated);
     check('lecture des conflits scheduled PostgreSQL', count($conflicts) === 1 && $conflicts[0]['id'] === 1);
+    $boundarySlot = $repository->upsert(ReservedSlot::create([
+        'title' => 'Créneau à la borne',
+        'starts_at' => '2026-11-28T11:00:00Z',
+        'ends_at' => '2026-11-28T11:30:00Z',
+        'category' => 'Pro',
+        'external_id' => 'event-boundary',
+    ]));
+    $fractionalPeriod = $repository->findAll(
+        new DateTimeImmutable('2026-11-28T11:00:00Z'),
+        new DateTimeImmutable('2026-11-28T11:00:00.500000Z'),
+        Category::Pro,
+    );
+    check('borne de période avec fractions de seconde conservée', count(array_filter(
+        $fractionalPeriod,
+        static fn(ReservedSlot $item): bool => $item->id === $boundarySlot->id,
+    )) === 1);
     check('lecture période PostgreSQL', count($repository->findAll(
         new DateTimeImmutable('2026-11-28T11:00:00Z'),
         new DateTimeImmutable('2026-11-28T12:00:00Z'),
         Category::Pro,
-    )) === 1);
+    )) === 2);
     $pdo->exec(file_get_contents(__DIR__ . '/../bin/rollback_006_reserved_slot.sql'));
     check('migration inverse supprime la table', $pdo->query("SELECT to_regclass('reserved_slot')")->fetchColumn() === null);
 } finally {
