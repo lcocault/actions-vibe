@@ -1,4 +1,15 @@
-<?php use App\Web\View; ?>
+<?php
+use App\Web\View;
+$activeNav = match ($view) {
+    'list' => ($data['filters']['status'] ?? '') === 'en_cours' ? 'progress' : 'actions',
+    'show' => 'actions',
+    'form' => ($data['task'] ?? null) === null ? 'new' : 'actions',
+    'matrix' => 'matrix',
+    'agenda' => 'agenda',
+    'projects', 'project_show', 'project_form' => 'projects',
+    default => '',
+};
+?>
 <!doctype html>
 <html lang="fr">
 <head>
@@ -11,12 +22,12 @@
 <header class="top">
     <a class="brand" href="/">Gestionnaire d'actions</a>
     <nav>
-        <a href="/">Actions</a>
-        <a href="/?status=en_cours">En cours</a>
-        <a href="/matrix">Matrice globale</a>
-        <a href="/agenda">Agenda</a>
-        <a href="/projects">Projets</a>
-        <a class="btn" href="/tasks/new">+ Nouvelle tâche</a>
+        <a <?= $activeNav === 'actions' ? 'aria-current="page" ' : '' ?>href="/">Actions</a>
+        <a <?= $activeNav === 'progress' ? 'aria-current="page" ' : '' ?>href="/?status=en_cours">En cours</a>
+        <a <?= $activeNav === 'matrix' ? 'aria-current="page" ' : '' ?>href="/matrix">Matrice globale</a>
+        <a <?= $activeNav === 'agenda' ? 'aria-current="page" ' : '' ?>href="/agenda">Agenda</a>
+        <a <?= $activeNav === 'projects' ? 'aria-current="page" ' : '' ?>href="/projects">Projets</a>
+        <a class="btn" <?= $activeNav === 'new' ? 'aria-current="page" ' : '' ?>href="/tasks/new">+ Nouvelle tâche</a>
         <form class="inline" method="post" action="/logout">
             <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
             <button type="submit">Déconnexion</button>

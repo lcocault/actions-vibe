@@ -12,6 +12,7 @@ use App\Task\ProjectRepository;
 use App\Task\TaskRepository;
 use App\Web\Portal;
 use App\Web\Session;
+use App\Web\View;
 
 $failures = 0;
 function check(string $name, bool $ok): void
@@ -44,6 +45,10 @@ $globalTask->execute([4, 'Action Alpha', 'Pro', 'Critique', 'Alpha', 'todo', nul
 $globalTask->execute([5, 'Action Beta', 'Perso', 'Critique', 'Beta', 'in_progress', null, 60]);
 $globalTask->execute([6, 'Action terminée', 'Pro', 'Critique', 'Gamma', 'done', '2026-10-30', 300]);
 $pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES (7, 'Planifiée', 'Pro', 'Mineure', 'scheduled', '2020-01-01T10:00:00Z', '2020-01-01T11:00:00Z')");
+$dateUpdate = $pdo->prepare('UPDATE task SET due_date = ? WHERE id = ?');
+$dateUpdate->execute([date('Y-m-d', strtotime('-1 day')), 1]);
+$dateUpdate->execute([date('Y-m-d'), 2]);
+$dateUpdate->execute([date('Y-m-d', strtotime('-1 day')), 3]);
 $pdo->exec('CREATE TABLE reserved_slot (id INTEGER PRIMARY KEY, title TEXT, starts_at TEXT, ends_at TEXT)');
 
 $projects = new ProjectRepository($pdo);
@@ -54,9 +59,22 @@ $portal = new Portal($api, new ProjectApi($projects), $session, new AgendaReposi
 $default = $portal->handle('GET', '/')['body'];
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));
 check('le menu propose les tâches en cours', str_contains($default, 'href="/?status=en_cours">En cours</a>'));
+check('navigation active sur les actions', str_contains($default, 'aria-current="page" href="/">Actions</a>'));
+check('liste affiche les indicateurs de catégorie, importance et statut', str_contains($default, 'class="cat cat-pro">Pro</span>')
+    && str_contains($default, 'class="imp imp-mineure">Mineure</span>')
+    && str_contains($default, 'class="badge st-a_faire">À faire</span>')
+    && str_contains($default, 'class="badge st-scheduled">Planifiée</span>')
+    && str_contains($default, 'class="badge st-en_cours">En cours</span>'));
+check('liste distingue les échéances dépassées et du jour', str_contains($default, 'class="opt overdue"')
+    && str_contains($default, 'class="opt due-today"'));
+check('échéances futures, absentes ou terminées restent neutres',
+    View::dueDateClass(['status' => 'a_faire', 'due_date' => date('Y-m-d', strtotime('+1 day'))]) === ''
+    && View::dueDateClass(['status' => 'a_faire', 'due_date' => null]) === ''
+    && View::dueDateClass(['status' => 'terminee', 'due_date' => date('Y-m-d')]) === '');
 
 $inProgress = $portal->handle('GET', '/', ['status' => 'en_cours'])['body'];
 check('la liste en cours ne montre que les tâches en cours', str_contains($inProgress, '<a href="/tasks/2">En cours</a>') && !str_contains($inProgress, '<a href="/tasks/1">À faire</a>') && !str_contains($inProgress, '<a href="/tasks/3">Terminée</a>'));
+check('navigation active sur les actions en cours', str_contains($inProgress, 'aria-current="page" href="/?status=en_cours">En cours</a>'));
 
 $all = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('le filtre toutes affiche aussi les tâches terminées', str_contains($all, '<a href="/tasks/1">À faire</a>') && str_contains($all, '<a href="/tasks/2">En cours</a>') && str_contains($all, '<a href="/tasks/3">Terminée</a>'));
@@ -78,6 +96,9 @@ $done = $portal->handle('GET', '/tasks/3')['body'];
 check('actions historiques pour chaque statut', str_contains($todo, '>Démarrer</button>') && str_contains($todo, '>Terminer</button>')
     && str_contains($started, '>Terminer</button>') && str_contains($started, '>Abandonner</button>')
     && str_contains($done, '>Rouvrir</button>'));
+check('détail signale les échéances actives mais pas celles des tâches terminées', str_contains($todo, '<dd class="overdue">')
+    && str_contains($started, '<dd class="due-today">') && str_contains($done, '<dd class="">')
+    && str_contains($done, 'class="badge st-terminee">Terminée</span>'));
 $apiError = $api->handle('PATCH', '/api/tasks/3', [], '{"status":"en_cours"}');
 $portal->handle('POST', '/tasks/3/status', [], ['_csrf' => $session->csrfToken(), 'status' => 'en_cours']);
 $errorPage = $portal->handle('GET', '/tasks/3')['body'];
@@ -86,6 +107,7 @@ check('refus de transition identique portail et API', $apiError['status'] === 40
 
 $matrix = $portal->handle('GET', '/matrix')['body'];
 check('la matrice globale est accessible depuis le menu', str_contains($matrix, 'href="/matrix">Matrice globale</a>') && str_contains($matrix, "Matrice d'Eisenhower globale"));
+check('navigation active sur la matrice', str_contains($matrix, 'aria-current="page" href="/matrix">Matrice globale</a>'));
 check('la matrice globale affiche la durée cumulée', str_contains($matrix, '2 h 30'));
 $projectMatrix = $portal->handle('GET', '/projects/1')['body'];
 check('la matrice du projet affiche sa durée cumulée', str_contains($projectMatrix, '1 h 30') && !str_contains($projectMatrix, '2 h 30'));
