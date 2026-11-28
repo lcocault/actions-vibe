@@ -6,7 +6,7 @@ require __DIR__ . '/../src/autoload.php';
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
-use App\Agenda\ReservedSlotRepository;
+use App\Agenda\AgendaRepository;
 use App\Task\DependencyRepository;
 use App\Task\ProjectRepository;
 use App\Task\TaskRepository;
@@ -56,8 +56,7 @@ $portal = new Portal(
     new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
     new ProjectApi($projects),
     new Session(),
-    null,
-    new ReservedSlotRepository($pdo),
+    new AgendaRepository($pdo),
 );
 $body = $portal->handle('GET', '/agenda', ['semaine' => '2026-W49'])['body'];
 check('agenda navigable par semaine ISO', str_contains($body, 'semaine=2026-W48') && str_contains($body, 'semaine=2026-W50'));
@@ -73,6 +72,8 @@ check('filtre Perso', str_contains(
     $portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => 'Perso'])['body'],
     'Réunion conflit',
 ));
+check('conflit conservé même si la tâche est cachée par le filtre de catégorie',
+    str_contains($portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => 'Perso'])['body'], 'Conflit avec une tâche'));
 check('filtre toutes accepté', $portal->handle('GET', '/agenda', ['semaine' => '2026-W49', 'categorie' => ''])['status'] === 200);
 check('catégorie invalide refusée', $portal->handle('GET', '/agenda', ['categorie' => 'Autre'])['status'] === 422);
 

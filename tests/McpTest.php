@@ -73,8 +73,8 @@ check('ping', $s === 200 && $r['id'] === 2 && array_key_exists('result', $r));
 $names = array_column($r['result']['tools'] ?? [], 'name');
 sort($names);
 check('tools/list : outils tâches, projets et créneaux avec schémas', $s === 200
-    && $names === ['create_project', 'create_task', 'delete_project', 'delete_reserved_slot', 'delete_task', 'get_project', 'get_task', 'import_reserved_slots', 'list_projects', 'list_reserved_slots', 'list_tasks', 'update_project', 'update_task', 'upsert_reserved_slot']
-    && count(array_filter($r['result']['tools'], static fn(array $t): bool => in_array($t['name'], ['upsert_reserved_slot', 'import_reserved_slots', 'list_reserved_slots', 'delete_reserved_slot'], true) && isset($t['inputSchema']['properties']))) === 4);
+    && $names === ['create_project', 'create_task', 'delete_project', 'delete_reserved_slot', 'delete_task', 'get_project', 'get_task', 'import_reserved_slots', 'list_projects', 'list_reserved_slots', 'list_tasks', 'read_agenda', 'update_project', 'update_task', 'upsert_reserved_slot']
+    && count(array_filter($r['result']['tools'], static fn(array $t): bool => in_array($t['name'], ['upsert_reserved_slot', 'import_reserved_slots', 'list_reserved_slots', 'delete_reserved_slot', 'read_agenda'], true) && isset($t['inputSchema']['properties']))) === 5);
 [$s, $r] = post(['jsonrpc' => '2.0', 'id' => 4, 'method' => 'inconnue']);
 check('méthode inconnue -> -32601', $r['error']['code'] === -32601);
 [$s, $r] = post(null, '{pas du json');
@@ -112,6 +112,10 @@ check('import_reserved_slots traite chaque élément', !$err
     && isset($b['data'][1]['error']['details']['ends_at']));
 [$err, $b] = tool('list_reserved_slots', ['start' => '2026-11-28T00:00:00Z', 'end' => '2026-11-29T00:00:00Z', 'category' => 'Perso']);
 check('list_reserved_slots filtre période et catégorie', !$err && in_array($slotId, array_column($b['data'], 'external_id'), true));
+[$err, $b] = tool('read_agenda', ['start' => '2026-11-28T00:00:00Z', 'end' => '2026-11-29T00:00:00Z', 'category' => 'Perso']);
+check('read_agenda renvoie le créneau dans le résultat consolidé', !$err
+    && in_array($slotId, array_column($b['data'], 'external_id'), true)
+    && ($b['limit_days'] ?? null) === 31);
 [$err, $b] = tool('delete_reserved_slot', ['category' => 'Perso', 'external_id' => $slotId]);
 check('delete_reserved_slot', !$err && $b['data']['deleted'] === true && $b['data']['external_id'] === $slotId);
 tool('delete_reserved_slot', ['category' => 'Perso', 'external_id' => $slotId . '-valid']);

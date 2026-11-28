@@ -7,6 +7,7 @@ require __DIR__ . '/../src/autoload.php';
 use App\Auth;
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
+use App\Agenda\AgendaRepository;
 use App\Task\DependencyRepository;
 use App\Task\ProjectRepository;
 use App\Task\TaskRepository;
@@ -45,7 +46,8 @@ check('limitation réinitialisable', $auth->canAttempt($identity));
 $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $pdo->exec('CREATE TABLE task (
     id INTEGER PRIMARY KEY, title TEXT, category TEXT, importance TEXT, due_date TEXT, recurrence TEXT,
-    duration_minutes INTEGER, description TEXT, project TEXT, conclusions TEXT, status TEXT, completed_at TEXT
+    duration_minutes INTEGER, description TEXT, project TEXT, conclusions TEXT, status TEXT, completed_at TEXT,
+    scheduled_start TEXT, scheduled_end TEXT
 )');
 $pdo->exec('CREATE TABLE task_dependency (task_id INTEGER, required_task_id INTEGER)');
 $pdo->exec('CREATE TABLE project (id INTEGER PRIMARY KEY, name TEXT, category TEXT, updated_at TEXT)');
@@ -55,6 +57,7 @@ $portal = new Portal(
     new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
     new ProjectApi($projects),
     $session,
+    new AgendaRepository($pdo),
     $auth,
 );
 

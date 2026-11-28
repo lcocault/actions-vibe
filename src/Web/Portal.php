@@ -6,7 +6,7 @@ namespace App\Web;
 
 use App\Api\ProjectApi;
 use App\Api\TaskApi;
-use App\Agenda\ReservedSlotRepository;
+use App\Agenda\AgendaRepository;
 use App\Auth;
 use App\Task\Category;
 use App\Task\Eisenhower;
@@ -26,8 +26,8 @@ final class Portal
         private readonly TaskApi $api,
         private readonly ProjectApi $projectApi,
         private readonly Session $session,
+        private readonly AgendaRepository $agenda,
         private readonly ?Auth $auth = null,
-        private readonly ?ReservedSlotRepository $reservedSlots = null,
     )
     {
     }
@@ -220,67 +220,18 @@ final class Portal
         $periodStart = $monday->setTimezone(new DateTimeZone('UTC'));
         $periodEnd = $nextMonday->setTimezone(new DateTimeZone('UTC'));
 
-        $tasks = array_values(array_filter(
-            $this->api->handle('GET', '/api/tasks', array_filter([
-                'status' => 'scheduled',
-                'category' => $category?->value,
-            ], static fn(?string $value): bool => $value !== null))['body']['data'] ?? [],
-            static function (array $task) use ($periodStart, $periodEnd): bool {
-                if ($task['scheduled_start'] === null || $task['scheduled_end'] === null) {
-                    return false;
-                }
-                $start = new DateTimeImmutable($task['scheduled_start']);
-                $end = new DateTimeImmutable($task['scheduled_end']);
-                return $start < $periodEnd && $end > $periodStart;
-            },
-        ));
-        $meetings = $this->reservedSlots?->findAll($periodStart, $periodEnd, $category) ?? [];
-        $meetingItems = array_map(static fn(\App\Agenda\ReservedSlot $slot): array => [
-            'kind' => 'meeting',
-            'id' => $slot->id,
-            'title' => $slot->title,
-            'category' => $slot->category->value,
-            'starts_at' => $slot->toArray()['starts_at'],
-            'ends_at' => $slot->toArray()['ends_at'],
-            'conflict' => false,
-        ], $meetings);
-        foreach ($meetingItems as &$meeting) {
-            foreach ($tasks as $task) {
-                if ($task['scheduled_start'] < $meeting['ends_at'] && $task['scheduled_end'] > $meeting['starts_at']) {
-                    $meeting['conflict'] = true;
-                    break;
-                }
-            }
-        }
-        unset($meeting);
-
+        $items = $this->agenda->findAll($periodStart, $periodEnd, $category);
         $days = [];
         for ($i = 0; $i < 7; $i++) {
             $dayStart = $monday->modify("+$i days");
             $dayEnd = $dayStart->modify('+1 day');
-            $items = [];
-            foreach ($tasks as $task) {
-                $start = new DateTimeImmutable($task['scheduled_start']);
-                $end = new DateTimeImmutable($task['scheduled_end']);
-                if ($start < $dayEnd && $end > $dayStart) {
-                    $task['kind'] = 'task';
-                    $task['conflict'] = false;
-                    foreach ($meetingItems as $meeting) {
-                        if ($start < new DateTimeImmutable($meeting['ends_at']) && $end > new DateTimeImmutable($meeting['starts_at'])) {
-                            $task['conflict'] = true;
-                            break;
-                        }
-                    }
-                    $items[] = $task;
+            $dayItems = [];
+            foreach ($items as $item) {
+                if (new DateTimeImmutable($item['starts_at']) < $dayEnd && new DateTimeImmutable($item['ends_at']) > $dayStart) {
+                    $dayItems[] = $item;
                 }
             }
-            foreach ($meetingItems as $meeting) {
-                if (new DateTimeImmutable($meeting['starts_at']) < $dayEnd && new DateTimeImmutable($meeting['ends_at']) > $dayStart) {
-                    $items[] = $meeting;
-                }
-            }
-            usort($items, static fn(array $a, array $b): int => strcmp($a['starts_at'] ?? $a['scheduled_start'], $b['starts_at'] ?? $b['scheduled_start']));
-            $days[] = ['date' => $dayStart, 'items' => $items];
+            $days[] = ['date' => $dayStart, 'items' => $dayItems];
         }
 
         return $this->page(200, 'Agenda — semaine ' . $week, 'agenda', [
@@ -290,7 +241,7 @@ final class Portal
             'todayWeek' => (new DateTimeImmutable('now', $zone))->format('o-\WW'),
             'category' => $category?->value,
             'days' => $days,
-            'hasItems' => $tasks !== [] || $meetingItems !== [],
+            'hasItems' => $items !== [],
         ]);
     }
 

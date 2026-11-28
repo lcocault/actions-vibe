@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+use App\Api\AgendaApi;
 use App\Api\ProjectApi;
 use App\Api\ReservedSlotApi;
 use App\Api\TaskApi;
+use App\Agenda\AgendaRepository;
 use App\Agenda\ReservedSlotRepository;
 use App\Auth;
 use App\Database;
@@ -31,11 +33,13 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     try {
         $pdo = Database::connection();
         $projects = new ProjectRepository($pdo);
-        $api = str_starts_with($path . '/', '/api/v1/reserved-slots')
+        $api = rtrim($path, '/') === '/api/v1/agenda'
+            ? new AgendaApi(new AgendaRepository($pdo))
+            : (str_starts_with($path . '/', '/api/v1/reserved-slots')
             ? new ReservedSlotApi(new ReservedSlotRepository($pdo))
             : (str_starts_with($path . '/', '/api/projects/')
                 ? new ProjectApi($projects)
-                : new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects));
+                : new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects)));
         $response = $api->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_GET, (string) file_get_contents('php://input'));
     } catch (Throwable $e) {
         error_log((string) $e);
@@ -67,6 +71,7 @@ if ($path === '/mcp' || $path === '/mcp/') {
             new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
             new ProjectApi($projects),
             new ReservedSlotApi(new ReservedSlotRepository($pdo)),
+            new AgendaApi(new AgendaRepository($pdo)),
         );
         $response = $mcp->handle($_SERVER['REQUEST_METHOD'] ?? 'POST', (string) file_get_contents('php://input'));
     } catch (Throwable $e) {
@@ -94,8 +99,8 @@ $portal = new Portal(
     new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
     new ProjectApi($projects),
     new Session($auth->sessionTtl()),
+    new AgendaRepository($pdo),
     $auth,
-    new ReservedSlotRepository($pdo),
 );
 $response = $portal->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_GET, $_POST);
 http_response_code($response['status']);

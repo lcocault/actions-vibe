@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp;
 
+use App\Api\AgendaApi;
 use App\Api\ProjectApi;
 use App\Api\ReservedSlotApi;
 use App\Api\TaskApi;
@@ -27,6 +28,7 @@ final class McpServer
         private readonly TaskApi $api,
         private readonly ProjectApi $projectApi,
         private readonly ReservedSlotApi $reservedSlotApi,
+        private readonly AgendaApi $agendaApi,
     ) {
     }
 
@@ -169,6 +171,11 @@ final class McpServer
                 'DELETE',
                 '/api/v1/reserved-slots/' . rawurlencode((string) $args['category']) . '/' . rawurlencode((string) $args['external_id']),
             ),
+            'read_agenda' => $this->agendaApi->handle(
+                'GET',
+                '/api/v1/agenda',
+                array_intersect_key($args, ['start' => 1, 'end' => 1, 'category' => 1]),
+            ),
             default => null,
         };
         if ($response === null) {
@@ -304,6 +311,19 @@ final class McpServer
                 'name' => 'delete_project',
                 'description' => 'Supprime un projet (refusé tant que des tâches y sont rattachées).',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $projectId], 'required' => ['id']],
+            ],
+            [
+                'name' => 'read_agenda',
+                'description' => 'Lit les réunions et tâches planifiées qui chevauchent la période [start, end), triées par heure de début. Les dates doivent être RFC 3339 avec fuseau explicite ; la période est limitée à 31 jours. Filtre facultatif : catégorie Pro ou Perso. Chaque élément indique les conflits et les tâches dont le créneau est dépassé.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'start' => ['type' => 'string', 'description' => 'Début inclus, instant RFC 3339 avec fuseau explicite, par exemple 2026-11-28T00:00:00Z.'],
+                        'end' => ['type' => 'string', 'description' => 'Fin exclue, instant RFC 3339 avec fuseau explicite, après start et au plus 31 jours plus tard.'],
+                        'category' => $slotFields['category'],
+                    ],
+                    'required' => ['start', 'end'],
+                ],
             ],
             [
                 'name' => 'upsert_reserved_slot',

@@ -7,6 +7,8 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use App\Agenda\ReservedSlotRepository;
+use App\Agenda\AgendaRepository;
+use App\Api\AgendaApi;
 use App\Api\ProjectApi;
 use App\Api\ReservedSlotApi;
 use App\Api\TaskApi;
@@ -86,7 +88,12 @@ $tooMany = $api->handle('POST', '/api/v1/reserved-slots/batch', [], json_encode(
 check('lot au-delà de la limite -> 422', $tooMany['status'] === 422 && isset($tooMany['body']['error']['details']['items']));
 
 $projects = new ProjectRepository($pdo);
-$mcp = new McpServer(new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects), new ProjectApi($projects), $api);
+$mcp = new McpServer(
+    new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects),
+    new ProjectApi($projects),
+    $api,
+    new AgendaApi(new AgendaRepository($pdo)),
+);
 $listedTools = json_decode($mcp->handle('POST', json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']))['body'], true);
 $slotToolNames = array_intersect(
     ['upsert_reserved_slot', 'import_reserved_slots', 'list_reserved_slots', 'delete_reserved_slot'],

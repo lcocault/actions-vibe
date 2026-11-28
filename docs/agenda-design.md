@@ -77,7 +77,7 @@ L'ordre numérique est proche du bon ordre mais nécessite les ajustements de d�
 3. **#15** workflow et planification après #13 et #12 : #12 est aussi nécessaire car #15 expose REST et MCP protégés. Intégrer alors la détection de conflits de #13.
 4. **#14** interfaces des réunions après #12, #13 **et #15**, afin de renvoyer dès leur livraison les conflits réels avec les tâches planifiées. Les upserts en lot restent indépendants par élément, avec une limite documentée et un résultat par élément.
 5. **#16** formulaire de planification après #12 et #15 ; il peut avancer en parallèle de #14.
-6. **#17** vue agenda après #12, #14 et #15 ; créer une requête commune de lecture consolidée (période bornée, filtre de catégorie, tri chronologique et conflits), utilisée par le portail.
+6. **#17** vue agenda après #12, #14 et #15 ; créer une requête commune de lecture consolidée (période maximale de 31 jours, filtre de catégorie, tri chronologique et conflits), utilisée par le portail.
 7. **#18** lecture REST/MCP après #14, #15 **et #17**, pour réutiliser cette même requête et documenter sa limite de période. Inverser #17 et #18 est possible si #18 crée d'abord cette couche commune et que #17 en dépend ; ne pas implémenter deux lectures divergentes.
 
 Ces ajustements évitent que #13 ou #14 prétendent tester des conflits avec un statut encore inexistant et garantissent une seule source de vérité pour la vue et les interfaces de lecture.

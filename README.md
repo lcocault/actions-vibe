@@ -53,6 +53,8 @@ Toutes les routes ci-dessous exigent le jeton ****** dans l'en-tête `Authorizat
 - `GET /api/v1/reserved-slots?start={instant}&end={instant}[&category=Pro|Perso]` : liste les créneaux chevauchant la période semi-ouverte `[start,end)`. Exemple : `curl 'http://localhost:8080/api/v1/reserved-slots?start=2026-11-28T00%3A00%3A00Z&end=2026-11-29T00%3A00%3A00Z&category=Pro' -H "Authorization: Bearer $AUTH_BEARER_TOKEN"`.
 - `DELETE /api/v1/reserved-slots/{category}/{external_id}` : supprime la réunion indiquée (204), ou retourne une erreur structurée 404 si elle n'existe pas. Exemple : `curl -X DELETE http://localhost:8080/api/v1/reserved-slots/Pro/outlook%3Ameeting-123 -H "Authorization: Bearer $AUTH_BEARER_TOKEN"`.
 
+`GET /api/v1/agenda?start={instant}&end={instant}[&category=Pro|Perso]` renvoie dans `data` les réunions et tâches `scheduled` qui chevauchent la période semi-ouverte `[start,end)`, triées par début. Chaque élément indique `kind`, `id`, `title`, `category`, `starts_at`, `ends_at`, `conflict` et `overdue` ; les réunions incluent aussi `external_id`. Les bornes sont des instants RFC 3339 avec fuseau explicite, et la période ne peut pas dépasser **31 jours**. Le résultat indique cette limite dans `limit_days`.
+
 Les erreurs suivent le format API `{"error":{"code":"...","message":"...","details":{...}}}`. La limite du lot s'applique aussi à `import_reserved_slots` MCP. Tests unitaires ciblés : `php tests/ReservedSlotApiTest.php`; tests HTTP : `docker compose exec app php tests/ApiTest.php http://localhost`.
 
 ## Projets
@@ -63,13 +65,14 @@ Vue projet `/projects/{id}` (portail) : synthèse des actions par statut (dont b
 
 ## MCP
 
-Endpoint `POST /mcp` (MCP, transport HTTP, JSON-RPC 2.0), avec le même en-tête d'authentification que l'API. Outils tâches/projets : `create_task`, `list_tasks`, `get_task`, `update_task`, `delete_task`, `create_project`, `list_projects`, `get_project`, `update_project`, `delete_project`. Outils créneaux : `upsert_reserved_slot` (titre, début, fin, catégorie, identifiant externe), `import_reserved_slots` (`items`, maximum 100, résultats individuels), `list_reserved_slots` (`start`, `end`, catégorie facultative) et `delete_reserved_slot` (catégorie + identifiant externe). Chaque outil expose son schéma d'entrée dans `tools/list`; les descriptions précisent les formats de dates et le traitement des conflits. Exemples d'appels `tools/call` :
+Endpoint `POST /mcp` (MCP, transport HTTP, JSON-RPC 2.0), avec le même en-tête d'authentification que l'API. Outils tâches/projets : `create_task`, `list_tasks`, `get_task`, `update_task`, `delete_task`, `create_project`, `list_projects`, `get_project`, `update_project`, `delete_project`. Outils créneaux : `upsert_reserved_slot` (titre, début, fin, catégorie, identifiant externe), `import_reserved_slots` (`items`, maximum 100, résultats individuels), `list_reserved_slots` (`start`, `end`, catégorie facultative), `delete_reserved_slot` (catégorie + identifiant externe) et `read_agenda` (`start`, `end`, catégorie facultative). `read_agenda` renvoie les réunions et tâches `scheduled` chevauchant `[start,end)`, triées chronologiquement, avec leur indicateur de conflit ; la période maximale est de 31 jours. Chaque outil expose son schéma d'entrée dans `tools/list`. Exemples d'appels `tools/call` :
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"upsert_reserved_slot","arguments":{"title":"Point projet","starts_at":"2026-11-28T09:00:00Z","ends_at":"2026-11-28T10:00:00Z","category":"Pro","external_id":"outlook:meeting-123"}}}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"import_reserved_slots","arguments":{"items":[{"title":"Réunion","starts_at":"2026-11-28T09:00:00Z","ends_at":"2026-11-28T10:00:00Z","category":"Pro","external_id":"outlook:meeting-123"}]}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_reserved_slots","arguments":{"start":"2026-11-28T00:00:00Z","end":"2026-11-29T00:00:00Z","category":"Pro"}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"delete_reserved_slot","arguments":{"category":"Pro","external_id":"outlook:meeting-123"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_agenda","arguments":{"start":"2026-11-28T00:00:00Z","end":"2026-11-29T00:00:00Z","category":"Pro"}}}
 ```
 
 Test : `docker compose exec app php tests/McpTest.php http://localhost`.
