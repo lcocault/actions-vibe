@@ -96,7 +96,7 @@ final class ReservedSlot
         ];
     }
 
-    private static function parseInstant(mixed $value): ?DateTimeImmutable
+    public static function parseInstant(mixed $value): ?DateTimeImmutable
     {
         if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/D', $value)) {
             return null;
