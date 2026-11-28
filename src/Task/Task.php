@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Task;
 
 use DateTimeImmutable;
+use DateTimeZone;
+use App\Agenda\ReservedSlot;
 
-/** Tâche : données validées à la construction, cycle de vie via start/complete/reopen. */
+/** Tâche immuable, validée à la construction et lors des transitions. */
 final class Task
 {
     public const TITLE_MAX_LENGTH = 255;
@@ -25,6 +27,9 @@ final class Task
         public readonly ?string $conclusions,
         public readonly Status $status,
         public readonly ?DateTimeImmutable $completedAt,
+        public readonly ?DateTimeImmutable $scheduledStart = null,
+        public readonly ?DateTimeImmutable $scheduledEnd = null,
+        public readonly ?string $originalVersion = null,
     ) {
     }
 
@@ -37,7 +42,9 @@ final class Task
     public static function create(array $data): self
     {
         $fields = self::validate($data);
-        return new self(null, ...$fields, status: Status::AFaire, completedAt: null);
+        $task = new self(null, ...$fields, status: Status::Todo, completedAt: null);
+        $schedule = array_intersect_key($data, array_flip(['status', 'scheduled_start', 'scheduled_end']));
+        return $schedule === [] ? $task : $task->with($schedule);
     }
 
     /**
@@ -47,8 +54,8 @@ final class Task
      */
     public static function fromRow(array $row): self
     {
-        $status = Status::from((string) $row['status']);
-        return new self(
+        $status = Status::fromInput((string) $row['status']);
+        $task = new self(
             (int) $row['id'],
             (string) $row['title'],
             Category::from((string) $row['category']),
@@ -61,24 +68,55 @@ final class Task
             $row['conclusions'] ?? null,
             $status,
             isset($row['completed_at']) ? new DateTimeImmutable((string) $row['completed_at']) : null,
+            isset($row['scheduled_start']) ? new DateTimeImmutable((string) $row['scheduled_start']) : null,
+            isset($row['scheduled_end']) ? new DateTimeImmutable((string) $row['scheduled_end']) : null,
         );
+        return $task->copyWithVersion($task->version());
     }
 
     /**
-     * Retourne une copie modifiée (champs métier) ; le statut n'est pas modifiable ici.
+     * Retourne une copie modifiée, y compris transition et plage éventuelles.
      *
      * @param array<string,mixed> $changes
      * @throws ValidationException
      */
     public function with(array $changes): self
     {
-        $fields = self::validate(array_replace($this->toArray(), $changes));
-        return new self($this->id, ...$fields, status: $this->status, completedAt: $this->completedAt);
+        $data = array_replace($this->toArray(), $changes);
+        $fields = self::validate($data);
+        $target = is_string($data['status'] ?? null) ? Status::parse($data['status']) : null;
+        if ($target === null) {
+            throw new ValidationException(['status' => 'Statut invalide.']);
+        }
+        if ($target !== $this->status && !$this->status->canTransitionTo($target)) {
+            throw new InvalidTransitionException($this->status, $target);
+        }
+        if ($target !== Status::Scheduled && $this->status === Status::Scheduled && $target !== $this->status) {
+            $data['scheduled_start'] = $data['scheduled_end'] = null;
+        }
+        $start = $data['scheduled_start'] ?? null;
+        $end = $data['scheduled_end'] ?? null;
+        if ($target === Status::Scheduled) {
+            $start = ReservedSlot::parseInstant($start);
+            $end = ReservedSlot::parseInstant($end);
+            if ($start === null || $end === null || $end <= $start) {
+                throw new ValidationException(['schedule' => 'La plage doit comporter deux instants RFC 3339 à la seconde avec une fin postérieure au début.']);
+            }
+        } elseif (($start !== null && $start !== '') || ($end !== null && $end !== '')) {
+            throw new ValidationException(['schedule' => 'Seule une tâche planifiée peut avoir une plage.']);
+        } else {
+            $start = $end = null;
+        }
+        $completed = $target === Status::Done
+            ? ($this->status === Status::Done ? $this->completedAt : new DateTimeImmutable())
+            : null;
+        return new self($this->id, ...$fields, status: $target, completedAt: $completed,
+            scheduledStart: $start, scheduledEnd: $end, originalVersion: $this->originalVersion);
     }
 
     public function start(): self
     {
-        return $this->transition(Status::EnCours);
+        return $this->transition(Status::InProgress);
     }
 
     public function complete(?DateTimeImmutable $now = null): self
@@ -86,10 +124,21 @@ final class Task
         return $this->transition(Status::Terminee, $now ?? new DateTimeImmutable());
     }
 
-    /** Remet la tâche « à faire » (abandon d'une tâche en cours ou réouverture d'une tâche terminée). */
+    /** Remet une tâche à faire : déplanification, abandon ou réouverture. */
     public function reopen(): self
     {
         return $this->transition(Status::AFaire);
+    }
+
+    public function schedule(string $start, string $end): self
+    {
+        return $this->with(['status' => 'scheduled', 'scheduled_start' => $start, 'scheduled_end' => $end]);
+    }
+
+    public function isOverdue(?DateTimeImmutable $now = null): bool
+    {
+        return $this->status === Status::Scheduled && $this->scheduledEnd !== null
+            && $this->scheduledEnd <= ($now ?? new DateTimeImmutable());
     }
 
     /**
@@ -133,7 +182,24 @@ final class Task
             'conclusions' => $this->conclusions,
             'status' => $this->status->value,
             'completed_at' => $this->completedAt?->format(DATE_ATOM),
+            'scheduled_start' => $this->scheduledStart?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'scheduled_end' => $this->scheduledEnd?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'overdue' => $this->isOverdue(),
         ];
+    }
+
+    public function version(): string
+    {
+        $data = $this->toArray();
+        unset($data['overdue']);
+        return hash('sha256', serialize($data));
+    }
+
+    private function copyWithVersion(string $version): self
+    {
+        return new self($this->id, $this->title, $this->category, $this->importance, $this->dueDate,
+            $this->recurrence, $this->durationMinutes, $this->description, $this->project,
+            $this->conclusions, $this->status, $this->completedAt, $this->scheduledStart, $this->scheduledEnd, $version);
     }
 
     private function transition(Status $target, ?DateTimeImmutable $completedAt = null): self
@@ -154,6 +220,9 @@ final class Task
             $this->conclusions,
             $target,
             $completedAt,
+            null,
+            null,
+            $this->originalVersion,
         );
     }
 

@@ -205,7 +205,7 @@ final class McpServer
     private function tools(): array
     {
         $category = ['type' => 'string', 'enum' => ['Pro', 'Perso'], 'description' => 'Catégorie (déduite du projet si la tâche en a un).'];
-        $status = ['type' => 'string', 'enum' => ['a_faire', 'en_cours', 'terminee'], 'description' => 'Statut de la tâche.'];
+        $status = ['type' => 'string', 'enum' => ['a_faire', 'scheduled', 'en_cours', 'terminee'], 'description' => 'Statut de la tâche (vocabulaire historique).'];
         $idProp = ['type' => 'integer', 'minimum' => 1, 'description' => 'Identifiant de la tâche.'];
         $projectId = ['type' => 'integer', 'minimum' => 1, 'description' => 'Identifiant du projet.'];
         $projectFields = [
@@ -237,6 +237,8 @@ final class McpServer
             'description' => ['type' => ['string', 'null'], 'description' => 'Description libre.'],
             'project' => ['type' => ['string', 'null'], 'description' => 'Nom d\'un projet existant (voir list_projects). La catégorie de la tâche est alors celle du projet.'],
             'conclusions' => ['type' => ['string', 'null'], 'description' => 'Conclusions, enseignements ou résultat de la tâche.'],
+            'scheduled_start' => ['type' => ['string', 'null'], 'description' => 'Début RFC 3339 avec fuseau explicite, à la seconde.'],
+            'scheduled_end' => ['type' => ['string', 'null'], 'description' => 'Fin exclusive RFC 3339 avec fuseau explicite, après le début.'],
             'requirements' => [
                 'type' => 'array',
                 'items' => ['type' => 'integer', 'minimum' => 1],
@@ -262,8 +264,11 @@ final class McpServer
             ],
             [
                 'name' => 'update_task',
-                'description' => 'Modifie les champs fournis d\'une tâche. `status` déclenche une transition '
-                    . '(a_faire → en_cours → terminee) ; terminer une tâche périodique crée l\'occurrence suivante.',
+                'description' => 'Modifie les champs fournis. Une tâche à faire peut être démarrée, terminée ou planifiée ; '
+                    . 'une tâche planifiée peut être déplacée, déplanifiée, démarrée ou terminée. '
+                    . 'Une tâche en cours peut être abandonnée ou terminée, une tâche terminée rouverte. '
+                    . 'Pour planifier, fournir scheduled_start et scheduled_end. '
+                    . 'Terminer une tâche périodique crée l\'occurrence suivante.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => ['id' => $idProp] + $fields + ['status' => $status],

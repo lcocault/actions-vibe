@@ -21,9 +21,11 @@ function check(string $name, bool $ok): void
 }
 
 $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$pdo->sqliteCreateFunction('now', static fn(): string => '2026-11-28 12:00:00');
 $pdo->exec('CREATE TABLE task (
     id INTEGER PRIMARY KEY, title TEXT, category TEXT, importance TEXT, due_date TEXT, recurrence TEXT,
-    duration_minutes INTEGER, description TEXT, project TEXT, conclusions TEXT, status TEXT, completed_at TEXT
+    duration_minutes INTEGER, description TEXT, project TEXT, conclusions TEXT, status TEXT, completed_at TEXT,
+    scheduled_start TEXT, scheduled_end TEXT, updated_at TEXT
 )');
 $pdo->exec('CREATE TABLE task_dependency (task_id INTEGER, required_task_id INTEGER)');
 $pdo->exec('CREATE TABLE project (id INTEGER PRIMARY KEY, name TEXT, category TEXT, updated_at TEXT)');
@@ -31,19 +33,22 @@ $pdo->exec("INSERT INTO project (id, name, category) VALUES (1, 'Alpha', 'Pro')"
 $insert = $pdo->prepare(
     'INSERT INTO task (id, title, category, importance, status, completed_at) VALUES (?, ?, ?, ?, ?, ?)',
 );
-$insert->execute([1, 'À faire', 'Pro', 'Mineure', 'a_faire', null]);
-$insert->execute([2, 'En cours', 'Pro', 'Mineure', 'en_cours', null]);
-$insert->execute([3, 'Terminée', 'Pro', 'Mineure', 'terminee', '2026-10-30']);
+$insert->execute([1, 'À faire', 'Pro', 'Mineure', 'todo', null]);
+$insert->execute([2, 'En cours', 'Pro', 'Mineure', 'in_progress', null]);
+$insert->execute([3, 'Terminée', 'Pro', 'Mineure', 'done', '2026-10-30']);
 $globalTask = $pdo->prepare(
     'INSERT INTO task (id, title, category, importance, project, status, completed_at, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
 );
-$globalTask->execute([4, 'Action Alpha', 'Pro', 'Critique', 'Alpha', 'a_faire', null, 90]);
-$globalTask->execute([5, 'Action Beta', 'Perso', 'Critique', 'Beta', 'en_cours', null, 60]);
-$globalTask->execute([6, 'Action terminée', 'Pro', 'Critique', 'Gamma', 'terminee', '2026-10-30', 300]);
+$globalTask->execute([4, 'Action Alpha', 'Pro', 'Critique', 'Alpha', 'todo', null, 90]);
+$globalTask->execute([5, 'Action Beta', 'Perso', 'Critique', 'Beta', 'in_progress', null, 60]);
+$globalTask->execute([6, 'Action terminée', 'Pro', 'Critique', 'Gamma', 'done', '2026-10-30', 300]);
+$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES (7, 'Planifiée', 'Pro', 'Mineure', 'scheduled', '2020-01-01T10:00:00Z', '2020-01-01T11:00:00Z')");
+$pdo->exec('CREATE TABLE reserved_slot (id INTEGER PRIMARY KEY, title TEXT, starts_at TEXT, ends_at TEXT)');
 
 $projects = new ProjectRepository($pdo);
 $api = new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects);
-$portal = new Portal($api, new ProjectApi($projects), new Session());
+$session = new Session();
+$portal = new Portal($api, new ProjectApi($projects), $session);
 
 $default = $portal->handle('GET', '/')['body'];
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));
@@ -54,6 +59,22 @@ check('la liste en cours ne montre que les tâches en cours', str_contains($inPr
 
 $all = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('le filtre toutes affiche aussi les tâches terminées', str_contains($all, '<a href="/tasks/1">À faire</a>') && str_contains($all, '<a href="/tasks/2">En cours</a>') && str_contains($all, '<a href="/tasks/3">Terminée</a>'));
+check('statut planifié disponible dans le filtre', str_contains($all, '<option value="scheduled"'));
+$scheduled = $portal->handle('GET', '/tasks/7')['body'];
+check('planification affichée en heure de Paris et dépassée', str_contains($scheduled, '01/01/2020 11:00:00') && str_contains($scheduled, 'créneau dépassé'));
+check('actions planifiées démarrer, terminer et déplanifier', str_contains($scheduled, '>Démarrer</button>')
+    && str_contains($scheduled, '>Terminer</button>') && str_contains($scheduled, '>Déplanifier</button>'));
+$todo = $portal->handle('GET', '/tasks/1')['body'];
+$started = $portal->handle('GET', '/tasks/2')['body'];
+$done = $portal->handle('GET', '/tasks/3')['body'];
+check('actions historiques pour chaque statut', str_contains($todo, '>Démarrer</button>') && str_contains($todo, '>Terminer</button>')
+    && str_contains($started, '>Terminer</button>') && str_contains($started, '>Abandonner</button>')
+    && str_contains($done, '>Rouvrir</button>'));
+$apiError = $api->handle('PATCH', '/api/tasks/3', [], '{"status":"en_cours"}');
+$portal->handle('POST', '/tasks/3/status', [], ['_csrf' => $session->csrfToken(), 'status' => 'en_cours']);
+$errorPage = $portal->handle('GET', '/tasks/3')['body'];
+check('refus de transition identique portail et API', $apiError['status'] === 409
+    && str_contains($errorPage, htmlspecialchars($apiError['body']['error']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')));
 
 $matrix = $portal->handle('GET', '/matrix')['body'];
 check('la matrice globale est accessible depuis le menu', str_contains($matrix, 'href="/matrix">Matrice globale</a>') && str_contains($matrix, "Matrice d'Eisenhower globale"));
@@ -62,5 +83,54 @@ $projectMatrix = $portal->handle('GET', '/projects/1')['body'];
 check('la matrice du projet affiche sa durée cumulée', str_contains($projectMatrix, '1 h 30') && !str_contains($projectMatrix, '2 h 30'));
 $selection = $portal->handle('GET', '/matrix', ['importance' => 'Critique', 'urgency' => 'later'])['body'];
 check('la sélection globale agrège les projets et exclut les tâches terminées', str_contains($selection, 'Action Alpha') && str_contains($selection, 'Action Beta') && !str_contains($selection, 'Action terminée'));
+
+$postStatus = static fn(int $id, string $status): array => $portal->handle('POST', "/tasks/$id/status", [],
+    ['_csrf' => $session->csrfToken(), 'status' => $status]);
+$postStatus(1, 'en_cours');
+check('portail démarre une tâche à faire', $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'in_progress');
+$postStatus(1, 'a_faire');
+check('portail abandonne une tâche en cours', $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$postStatus(1, 'terminee');
+check('portail termine directement', $pdo->query('SELECT completed_at FROM task WHERE id = 1')->fetchColumn() !== null);
+$postStatus(1, 'a_faire');
+check('portail rouvre et efface la clôture', $pdo->query('SELECT completed_at FROM task WHERE id = 1')->fetchColumn() === null);
+$postStatus(7, 'terminee');
+$finished = $pdo->query('SELECT status, completed_at, scheduled_start, scheduled_end FROM task WHERE id = 7')->fetch();
+check('portail termine une tâche planifiée et efface la plage', $finished['status'] === 'done'
+    && $finished['completed_at'] !== null && $finished['scheduled_start'] === null && $finished['scheduled_end'] === null);
+$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES
+    (8, 'À démarrer', 'Pro', 'Mineure', 'scheduled', '2027-01-01T10:00:00Z', '2027-01-01T11:00:00Z'),
+    (9, 'À déplanifier', 'Pro', 'Mineure', 'scheduled', '2027-01-01T11:00:00Z', '2027-01-01T12:00:00Z')");
+$postStatus(8, 'en_cours');
+$started = $pdo->query('SELECT status, scheduled_start, scheduled_end FROM task WHERE id = 8')->fetch();
+check('portail démarre une tâche planifiée et efface la plage', $started['status'] === 'in_progress'
+    && $started['scheduled_start'] === null && $started['scheduled_end'] === null);
+$postStatus(9, 'a_faire');
+$unscheduled = $pdo->query('SELECT status, scheduled_start, scheduled_end FROM task WHERE id = 9')->fetch();
+check('portail déplanifie et efface la plage', $unscheduled['status'] === 'todo'
+    && $unscheduled['scheduled_start'] === null && $unscheduled['scheduled_end'] === null);
+$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end)
+    VALUES (10, 'Dépendante', 'Pro', 'Mineure', 'scheduled', '2027-01-02T10:00:00Z', '2027-01-02T11:00:00Z')");
+$pdo->exec('INSERT INTO task_dependency (task_id, required_task_id) VALUES (10, 3)');
+$apiError = $api->handle('PATCH', '/api/tasks/3', [], '{"status":"a_faire"}');
+$postStatus(3, 'a_faire');
+$errorPage = $portal->handle('GET', '/tasks/3')['body'];
+check('portail refuse la réouverture d’un prérequis avec le motif commun', $apiError['status'] === 422
+    && str_contains($errorPage, htmlspecialchars($apiError['body']['error']['details']['requirements'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
+    && $pdo->query('SELECT status FROM task WHERE id = 3')->fetchColumn() === 'done');
+$pdo->exec("CREATE TRIGGER reject_next BEFORE INSERT ON task
+    WHEN NEW.title = 'Récurrence atomique' AND NEW.due_date = '2026-02-28'
+    BEGIN SELECT RAISE(ABORT, 'échec occurrence'); END");
+$failed = false;
+try {
+    $api->handle('POST', '/api/v1/tasks', [], json_encode([
+        'title' => 'Récurrence atomique', 'category' => 'Pro', 'status' => 'done',
+        'due_date' => '2026-01-31', 'recurrence' => 'mensuelle',
+    ]));
+} catch (PDOException) {
+    $failed = true;
+}
+check('échec de création de l’occurrence annule aussi la tâche terminée', $failed
+    && (int) $pdo->query("SELECT count(*) FROM task WHERE title = 'Récurrence atomique'")->fetchColumn() === 0);
 
 exit($failures === 0 ? 0 : 1);

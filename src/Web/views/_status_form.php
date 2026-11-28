@@ -3,8 +3,10 @@ use App\Web\View;
 /** Boutons de transition de statut. Variables : $task, $csrf, $back */
 $transitions = match ($task['status']) {
     'a_faire' => [['en_cours', 'Démarrer'], ['terminee', 'Terminer']],
+    'scheduled' => [['en_cours', 'Démarrer'], ['terminee', 'Terminer'], ['a_faire', 'Déplanifier']],
     'en_cours' => [['terminee', 'Terminer'], ['a_faire', 'Abandonner']],
-    default => [['a_faire', 'Rouvrir']],
+    'terminee' => [['a_faire', 'Rouvrir']],
+    default => [],
 };
 ?>
 <?php foreach ($transitions as [$target, $label]): ?>

@@ -70,12 +70,13 @@ final class ReservedSlotApi
     private function upsert(array $data): array
     {
         $slot = ReservedSlot::create($data);
-        $created = !$this->slots->exists($slot->category, $slot->externalId);
-        $saved = $this->slots->upsert($slot);
+        $result = $this->slots->upsertWithConflicts($slot);
+        $created = $result['created'];
+        $saved = $result['slot'];
         $body = [
             'data' => $saved->toArray(),
             'outcome' => $created ? 'created' : 'updated',
-            'conflicts' => $this->slots->findConflictingScheduledTasks($saved),
+            'conflicts' => $result['conflicts'],
         ];
         $response = $this->ok($created ? 201 : 200, $body);
         if ($created) {
@@ -107,13 +108,12 @@ final class ReservedSlotApi
             }
             try {
                 $slot = ReservedSlot::create($item);
-                $created = !$this->slots->exists($slot->category, $slot->externalId);
-                $saved = $this->slots->upsert($slot);
+                $result = $this->slots->upsertWithConflicts($slot);
                 $results[] = [
                     'index' => $index,
-                    'status' => $created ? 'created' : 'updated',
-                    'data' => $saved->toArray(),
-                    'conflicts' => $this->slots->findConflictingScheduledTasks($saved),
+                    'status' => $result['created'] ? 'created' : 'updated',
+                    'data' => $result['slot']->toArray(),
+                    'conflicts' => $result['conflicts'],
                 ];
             } catch (ReservedSlotValidationException $e) {
                 $results[] = [

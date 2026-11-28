@@ -210,7 +210,7 @@ final class Portal
             $body['duration_minutes'] = (int) $body['duration_minutes'];
         }
 
-        $r = $id === null ? $this->call('POST', '/api/tasks', $body) : $this->call('PUT', "/api/tasks/$id", $body);
+        $r = $id === null ? $this->call('POST', '/api/tasks', $body) : $this->call('PATCH', "/api/tasks/$id", $body);
         if ($r['status'] === 404) {
             return $this->missing();
         }
