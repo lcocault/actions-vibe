@@ -12,13 +12,13 @@
     <?php foreach ($projects as $p): ?>
         <tr>
             <td><a href="/projects/<?= (int) $p['id'] ?>"><?= View::h($p['name']) ?></a></td>
-            <td><span class="cat cat-<?= View::h(strtolower($p['category'])) ?>"><?= View::h($p['category']) ?></span></td>
+            <td><?= View::indicator('cat cat-' . strtolower($p['category']), strtolower($p['category']), $p['category']) ?></td>
             <td><?= (int) $p['task_count'] ?></td>
             <td class="actions">
-                <a class="btn-small" href="/projects/<?= (int) $p['id'] ?>/edit">Modifier</a>
+                <a class="btn-small icon-action has-tooltip" href="/projects/<?= (int) $p['id'] ?>/edit" aria-label="Modifier"><?= View::iconContent('edit', 'Modifier') ?></a>
                 <form method="post" action="/projects/<?= (int) $p['id'] ?>/delete" class="inline" onsubmit="return confirm('Supprimer ce projet ?');">
                     <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
-                    <button type="submit" class="btn-small danger">Supprimer</button>
+                    <button type="submit" class="btn-small danger icon-action has-tooltip" aria-label="Supprimer"><?= View::iconContent('delete', 'Supprimer') ?></button>
                 </form>
             </td>
         </tr>

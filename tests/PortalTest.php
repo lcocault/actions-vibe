@@ -22,6 +22,14 @@ function check(string $name, bool $ok): void
     $failures += $ok ? 0 : 1;
 }
 
+function hasIcon(string $html, string $label): bool
+{
+    $label = preg_quote(htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '/');
+    return (bool) preg_match('/<(?:a|button|span)\b[^>]*aria-label="' . $label . '"[^>]*>'
+        . '<svg class="icon" aria-hidden="true"[^>]*>.*?<\/svg>'
+        . '<span class="tooltip" aria-hidden="true">' . $label . '<\/span><\/(?:a|button|span)>/s', $html);
+}
+
 $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $pdo->sqliteCreateFunction('now', static fn(): string => '2026-11-28 12:00:00');
 $pdo->exec('CREATE TABLE task (
@@ -60,11 +68,10 @@ $default = $portal->handle('GET', '/')['body'];
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));
 check('le menu propose les tâches en cours', str_contains($default, 'href="/?status=en_cours">En cours</a>'));
 check('navigation active sur les actions', str_contains($default, 'aria-current="page" href="/">Actions</a>'));
-check('liste affiche les indicateurs de catégorie, importance et statut', str_contains($default, 'class="cat cat-pro">Pro</span>')
+check('liste affiche les indicateurs de catégorie, importance et statut', hasIcon($default, 'Pro')
     && str_contains($default, 'class="imp imp-mineure">Mineure</span>')
-    && str_contains($default, 'class="badge st-a_faire">À faire</span>')
-    && str_contains($default, 'class="badge st-scheduled">Planifiée</span>')
-    && str_contains($default, 'class="badge st-en_cours">En cours</span>'));
+    && hasIcon($default, 'À faire') && hasIcon($default, 'Planifiée') && hasIcon($default, 'En cours')
+    && str_contains($default, 'tabindex="0" role="img" aria-label="Pro"'));
 check('liste distingue les échéances dépassées et du jour', str_contains($default, 'class="opt overdue"')
     && str_contains($default, 'class="opt due-today"'));
 check('échéances futures, absentes ou terminées restent neutres',
@@ -88,17 +95,22 @@ check('détail affiche le formulaire de planification et ses heures locales',
 $listWithSchedule = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('liste affiche la plage de la tâche planifiée',
     str_contains($listWithSchedule, '01/01/2020 11:00:00 – 01/01/2020 12:00:00'));
-check('actions planifiées démarrer, terminer et déplanifier', str_contains($scheduled, '>Démarrer</button>')
-    && str_contains($scheduled, '>Terminer</button>') && str_contains($scheduled, '>Déplanifier</button>'));
+check('actions planifiées démarrer, terminer et déplanifier', hasIcon($scheduled, 'Démarrer')
+    && hasIcon($scheduled, 'Terminer') && hasIcon($scheduled, 'Déplanifier')
+    && hasIcon($scheduled, 'Modifier la planification'));
 $todo = $portal->handle('GET', '/tasks/1')['body'];
 $started = $portal->handle('GET', '/tasks/2')['body'];
 $done = $portal->handle('GET', '/tasks/3')['body'];
-check('actions historiques pour chaque statut', str_contains($todo, '>Démarrer</button>') && str_contains($todo, '>Terminer</button>')
-    && str_contains($started, '>Terminer</button>') && str_contains($started, '>Abandonner</button>')
-    && str_contains($done, '>Rouvrir</button>'));
+check('actions historiques pour chaque statut', hasIcon($todo, 'Démarrer') && hasIcon($todo, 'Terminer')
+    && hasIcon($started, 'Terminer') && hasIcon($started, 'Abandonner')
+    && hasIcon($done, 'Rouvrir') && hasIcon($todo, 'Planifier'));
+check('actions de tâche conservent leurs liens et confirmation', hasIcon($todo, 'Modifier') && hasIcon($todo, 'Supprimer')
+    && str_contains($todo, 'href="/tasks/1/edit"') && str_contains($todo, 'action="/tasks/1/delete"')
+    && str_contains($todo, "return confirm('Supprimer cette tâche ?');")
+    && str_contains($todo, 'class="btn-small danger icon-action has-tooltip"'));
 check('détail signale les échéances actives mais pas celles des tâches terminées', str_contains($todo, '<dd class="overdue">')
     && str_contains($started, '<dd class="due-today">') && str_contains($done, '<dd class="">')
-    && str_contains($done, 'class="badge st-terminee">Terminée</span>'));
+    && hasIcon($done, 'Terminée'));
 $apiError = $api->handle('PATCH', '/api/tasks/3', [], '{"status":"en_cours"}');
 $portal->handle('POST', '/tasks/3/status', [], ['_csrf' => $session->csrfToken(), 'status' => 'en_cours']);
 $errorPage = $portal->handle('GET', '/tasks/3')['body'];
@@ -111,8 +123,13 @@ check('navigation active sur la matrice', str_contains($matrix, 'aria-current="p
 check('la matrice globale affiche la durée cumulée', str_contains($matrix, '2 h 30'));
 $projectMatrix = $portal->handle('GET', '/projects/1')['body'];
 check('la matrice du projet affiche sa durée cumulée', str_contains($projectMatrix, '1 h 30') && !str_contains($projectMatrix, '2 h 30'));
+$projectList = $portal->handle('GET', '/projects')['body'];
+check('actions et catégorie de projet accessibles', hasIcon($projectList, 'Pro') && hasIcon($projectList, 'Modifier')
+    && hasIcon($projectList, 'Supprimer') && hasIcon($projectMatrix, 'Renommer / modifier')
+    && str_contains($projectList, "return confirm('Supprimer ce projet ?');"));
 $selection = $portal->handle('GET', '/matrix', ['importance' => 'Critique', 'urgency' => 'later'])['body'];
 check('la sélection globale agrège les projets et exclut les tâches terminées', str_contains($selection, 'Action Alpha') && str_contains($selection, 'Action Beta') && !str_contains($selection, 'Action terminée'));
+check('statuts de la sélection de la matrice accessibles', hasIcon($selection, 'À faire') && hasIcon($selection, 'En cours'));
 
 $postStatus = static fn(int $id, string $status): array => $portal->handle('POST', "/tasks/$id/status", [],
     ['_csrf' => $session->csrfToken(), 'status' => $status]);

@@ -60,8 +60,10 @@ $portal = new Portal(
 );
 $body = $portal->handle('GET', '/agenda', ['semaine' => '2026-W49'])['body'];
 check('agenda navigable par semaine ISO', str_contains($body, 'semaine=2026-W48') && str_contains($body, 'semaine=2026-W50'));
-check('tâche et réunion portent une pastille de catégorie', str_contains($body, 'Tâche · <span class="cat cat-pro">Pro</span>')
-    && str_contains($body, 'Réunion · <span class="cat cat-perso">Perso</span>'));
+check('tâche et réunion portent une pastille de catégorie', str_contains($body, 'Tâche · <span class="cat cat-pro icon-indicator has-tooltip" tabindex="0" role="img" aria-label="Pro">')
+    && str_contains($body, 'Réunion · <span class="cat cat-perso icon-indicator has-tooltip" tabindex="0" role="img" aria-label="Perso">')
+    && str_contains($body, '<span class="tooltip" aria-hidden="true">Pro</span>')
+    && str_contains($body, '<span class="tooltip" aria-hidden="true">Perso</span>'));
 check('plage à cheval et conflit signalés', substr_count($body, 'Tâche à cheval') === 2 && str_contains($body, 'Conflit avec'));
 check('bornes de période incluses et intervalles adjacents exclus',
     str_contains($body, 'Borne début') && !str_contains($body, 'Borne fin') && !str_contains($body, 'Adjacent début')

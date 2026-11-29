@@ -38,9 +38,9 @@
 <?php endif; ?>
 <div class="actions">
     <?php $back = 'show'; require __DIR__ . '/_status_form.php'; ?>
-    <a class="btn-small" href="/tasks/<?= (int) $task['id'] ?>/edit">Modifier</a>
+    <a class="btn-small icon-action has-tooltip" href="/tasks/<?= (int) $task['id'] ?>/edit" aria-label="Modifier"><?= View::iconContent('edit', 'Modifier') ?></a>
     <form method="post" action="/tasks/<?= (int) $task['id'] ?>/delete" class="inline" onsubmit="return confirm('Supprimer cette tâche ?');">
         <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
-        <button type="submit" class="btn-small danger">Supprimer</button>
+        <button type="submit" class="btn-small danger icon-action has-tooltip" aria-label="Supprimer"><?= View::iconContent('delete', 'Supprimer') ?></button>
     </form>
 </div>

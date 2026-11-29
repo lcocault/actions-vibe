@@ -76,3 +76,27 @@ pas aux limites nécessaires pour identifier un champ.
 - Les couleurs sont définies par des variables CSS et non dans les gabarits.
   Les couples texte/fond doivent garder un contraste WCAG AA d'au moins 4,5:1.
   Vérification automatisée : `php tests/CharterTest.php`.
+
+## Icônes et info-bulles
+
+Les pictogrammes SVG originaux sont intégrés dans `src/Web/View.php` et mis à
+disposition sous licence [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Ils ne nécessitent ni CDN, ni police, ni compilation.
+
+| Usage | Icône |
+| --- | --- |
+| Modifier, renommer | Crayon |
+| Supprimer | Corbeille, couleur `--danger` |
+| Démarrer, terminer | Triangle de lecture, coche |
+| Planifier, modifier la planification, déplanifier | Calendrier avec plus, calendrier avec moins |
+| Rouvrir, abandonner | Flèche circulaire, croix |
+| À faire, planifiée, en cours, terminée, bloquée | Cercle, calendrier, horloge, coche entourée, cercle barré |
+| Pro, Perso | Mallette, personne |
+
+Les actions ne montrent que l'icône ; leur libellé inchangé est leur nom
+accessible et apparaît dans une info-bulle au survol et au focus clavier.
+Les pastilles de statut et de catégorie des listes suivent la même règle et
+restent accessibles au clavier. Les SVG sont décoratifs et masqués aux
+technologies d'assistance. Les zones d'action mesurent au moins 24 × 24 px,
+le focus reste visible et aucun JavaScript n'est nécessaire aux actions ou aux
+info-bulles. Les confirmations de suppression restent inchangées.

@@ -5,7 +5,7 @@ use App\Web\View;
 <p><a href="/projects">← Retour aux projets</a></p>
 <h1><?= View::h($project['name']) ?> <span class="cat cat-<?= View::h(strtolower($project['category'])) ?>"><?= View::h($project['category']) ?></span></h1>
 <div class="actions">
-    <a class="btn-small" href="/projects/<?= (int) $project['id'] ?>/edit">Renommer / modifier</a>
+    <a class="btn-small icon-action has-tooltip" href="/projects/<?= (int) $project['id'] ?>/edit" aria-label="Renommer / modifier"><?= View::iconContent('edit', 'Renommer / modifier') ?></a>
 </div>
 
 <h2>Synthèse des actions</h2>
