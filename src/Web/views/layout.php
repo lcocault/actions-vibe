@@ -11,7 +11,7 @@ $activeNav = match ($view) {
 };
 ?>
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="<?= View::h($theme) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,6 +29,17 @@ $activeNav = match ($view) {
         <a <?= $activeNav === 'agenda' ? 'aria-current="page" ' : '' ?>href="/agenda">Agenda</a>
         <a <?= $activeNav === 'projects' ? 'aria-current="page" ' : '' ?>href="/projects">Projets</a>
         <a class="btn" <?= $activeNav === 'new' ? 'aria-current="page" ' : '' ?>href="/tasks/new">+ Nouvelle tâche</a>
+        <form class="theme-form" method="post" action="/theme">
+            <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
+            <input type="hidden" name="back" value="<?= View::h($currentUrl) ?>">
+            <label for="theme">Thème</label>
+            <select id="theme" name="theme">
+                <option value="auto" <?= $theme === 'auto' ? 'selected' : '' ?>>Automatique</option>
+                <option value="light" <?= $theme === 'light' ? 'selected' : '' ?>>Clair</option>
+                <option value="dark" <?= $theme === 'dark' ? 'selected' : '' ?>>Sombre</option>
+            </select>
+            <button type="submit">Appliquer</button>
+        </form>
         <form class="inline" method="post" action="/logout">
             <input type="hidden" name="_csrf" value="<?= View::h($csrf) ?>">
             <button type="submit">Déconnexion</button>

@@ -89,7 +89,7 @@ foreach (glob(__DIR__ . '/../src/Web/views/*.php') as $template) {
     $failures += $ok ? 0 : 1;
 }
 
-foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 0 4px var(--card)',
+foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 0 4px var(--focus-ring)',
     'border: 1px solid var(--field-border)', 'td.overdue::before', 'dd.overdue::before',
     'td.due-today::before', 'dd.due-today::before', 'min-width: 24px; min-height: 24px',
     '.btn, button, .btn-small, .icon-action, .matrix .count, .filter-panel summary, .top nav a:not(.btn) { min-width: 44px; min-height: 44px; }',
@@ -101,6 +101,70 @@ foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 
     'overflow: hidden; border: 1px solid var(--line); border-left: 4px solid var(--accent)'] as $rule) {
     $ok = str_contains($css, $rule);
     echo ($ok ? 'OK   ' : 'FAIL ') . "règle $rule\n";
+    $failures += $ok ? 0 : 1;
+}
+
+$dark = $colors;
+foreach ([
+    'bg', 'card', 'line', 'fg', 'muted', 'nav-bg', 'nav-current-bg', 'accent', 'button-bg', 'accent-hover',
+    'field-border', 'focus', 'danger', 'today', 'ok', 'todo-bg', 'todo-fg', 'scheduled-bg', 'scheduled-fg',
+    'progress-bg', 'progress-fg', 'done-bg', 'done-fg', 'blocked-bg', 'blocked-fg', 'pro-bg', 'pro-fg', 'perso-bg', 'perso-fg',
+] as $name) {
+    $dark[$name] = $colors['dark-' . $name] ?? '';
+}
+$dark['danger-bg'] = $dark['blocked-bg'];
+$dark['focus-ring'] = $dark['bg'];
+preg_match('/:root:not\(\[data-theme="light"\]\):not\(\[data-theme="dark"\]\)\s*\{([^}]*)\}/s', $css, $automatic);
+preg_match('/:root\[data-theme="dark"\]\s*\{([^}]*)\}/s', $css, $manual);
+$ok = str_contains($css, '@media (prefers-color-scheme: dark)') && isset($automatic[1], $manual[1])
+    && preg_replace('/\s+/', '', $automatic[1]) === preg_replace('/\s+/', '', $manual[1]);
+echo ($ok ? 'OK   ' : 'FAIL ') . "mêmes variables pour les thèmes sombre automatique et manuel\n";
+$failures += $ok ? 0 : 1;
+foreach (array_keys($dark) as $name) {
+    if (!isset($colors['dark-' . $name])) {
+        continue;
+    }
+    $ok = str_contains($manual[1] ?? '', "--$name: var(--dark-$name);");
+    echo ($ok ? 'OK   ' : 'FAIL ') . "activation sombre $name\n";
+    $failures += $ok ? 0 : 1;
+}
+foreach (['--danger-bg: var(--dark-blocked-bg);', '--focus-ring: var(--dark-bg);', 'color-scheme: dark;'] as $rule) {
+    $ok = str_contains($manual[1] ?? '', $rule);
+    echo ($ok ? 'OK   ' : 'FAIL ') . "activation sombre $rule\n";
+    $failures += $ok ? 0 : 1;
+}
+foreach ([
+    'bg' => '#17121f', 'card' => '#211a2c', 'nav-bg' => '#2a1c40', 'fg' => '#ede7f6', 'muted' => '#b8adcb',
+    'accent' => '#c4a5f5', 'button-bg' => '#7c4dcc', 'button-fg' => '#ffffff', 'field-border' => '#7d6f93', 'focus' => '#e879f9',
+    'todo-bg' => '#2e2738', 'todo-fg' => '#d9d1e6', 'scheduled-bg' => '#0f3a38', 'scheduled-fg' => '#7eddd3',
+    'progress-bg' => '#3d2a0a', 'progress-fg' => '#f6c766', 'done-bg' => '#123a22', 'done-fg' => '#86e0a3',
+    'blocked-bg' => '#3f1220', 'blocked-fg' => '#fda4af', 'danger' => '#ff8a8a', 'today' => '#f5b25c',
+    'pro-bg' => '#2a3244', 'pro-fg' => '#c9d3e6', 'perso-bg' => '#3a2236', 'perso-fg' => '#ebb8dd',
+] as $name => $expected) {
+    $ok = ($dark[$name] ?? '') === $expected;
+    echo ($ok ? 'OK   ' : 'FAIL ') . "sombre valeur $name\n";
+    $failures += $ok ? 0 : 1;
+}
+foreach ([
+    ['fg', 'bg'], ['fg', 'card'], ['fg', 'danger-bg'], ['muted', 'bg'], ['muted', 'card'], ['muted', 'danger-bg'],
+    ['nav-fg', 'nav-bg'], ['nav-current-fg', 'nav-current-bg'],
+    ['accent', 'bg'], ['accent', 'card'], ['accent', 'danger-bg'], ['accent', 'todo-bg'],
+    ['button-fg', 'button-bg'], ['button-fg', 'accent-hover'],
+    ['todo-fg', 'todo-bg'], ['scheduled-fg', 'scheduled-bg'], ['progress-fg', 'progress-bg'], ['done-fg', 'done-bg'],
+    ['blocked-fg', 'blocked-bg'], ['pro-fg', 'pro-bg'], ['perso-fg', 'perso-bg'],
+    ['danger', 'bg'], ['danger', 'card'], ['danger', 'danger-bg'], ['danger', 'todo-bg'],
+    ['today', 'bg'], ['today', 'card'], ['ok', 'bg'], ['ok', 'card'],
+    ['focus', 'bg', 3], ['focus', 'card', 3], ['focus', 'nav-bg', 3], ['focus', 'nav-current-bg', 3],
+    ['focus-ring', 'button-bg', 3], ['focus-ring', 'accent-hover', 3],
+    ['field-border', 'bg', 3], ['field-border', 'card', 3],
+] as $pair) {
+    [$foreground, $background] = $pair;
+    $minimum = $pair[2] ?? 4.5;
+    $a = luminance($dark[$foreground]);
+    $b = luminance($dark[$background]);
+    $ratio = (max($a, $b) + 0.05) / (min($a, $b) + 0.05);
+    $ok = $ratio >= $minimum;
+    echo ($ok ? 'OK   ' : 'FAIL ') . "sombre $foreground / $background : " . number_format($ratio, 2) . PHP_EOL;
     $failures += $ok ? 0 : 1;
 }
 

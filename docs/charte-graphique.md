@@ -1,8 +1,8 @@
 # Charte graphique du portail
 
 La feuille `public/assets/portal.css` définit les tokens dans `:root`. La charte
-conserve la structure et les interactions du portail ; elle ne prévoit pas de
-mode sombre ni d'animation.
+conserve la structure et les interactions du portail ; elle ne prévoit pas
+d'animation.
 
 ## Tokens
 
@@ -12,7 +12,7 @@ mode sombre ni d'animation.
 | Texte, texte secondaire | `--fg`, `--muted` | `#241B33`, `#5D5370` |
 | Navigation, texte | `--nav-bg`, `--nav-fg` | `#3B1F5C`, `#F3ECFB` |
 | Page courante : fond, texte | `--nav-current-bg`, `--nav-current-fg` | `#5B3488`, `#FFFFFF` |
-| Accent, survol, texte du bouton | `--accent`, `--accent-hover`, `--button-fg` | `#6B3FA0`, `#5B3488`, `#FFFFFF` |
+| Accent, fond du bouton, survol, texte du bouton | `--accent`, `--button-bg`, `--accent-hover`, `--button-fg` | `#6B3FA0`, `#6B3FA0`, `#5B3488`, `#FFFFFF` |
 | Bordure de champ, focus | `--field-border`, `--focus` | `#8C7BA8`, `#C026D3` |
 | Retard, aujourd'hui, succès, fond de danger | `--danger`, `--today`, `--ok`, `--danger-bg` | `#B91C1C`, `#A14A00`, `#166534`, `#FCE7EC` |
 | Typographie | `--font` | police système sans empattement, corps 15 px / 1,4 |
@@ -80,6 +80,64 @@ pas aux limites nécessaires pour identifier un champ.
   Les couples texte/fond doivent garder un contraste WCAG AA d'au moins 4,5:1.
   Vérification automatisée : `php tests/CharterTest.php`.
 
+## Mode sombre
+
+Par défaut, « Automatique » suit `prefers-color-scheme`, y compris si la
+préférence système change pendant la visite. Le formulaire de l'en-tête
+permet de choisir Automatique, Clair ou Sombre sans JavaScript ; le choix est
+conservé un an dans un cookie `SameSite=Lax`, `HttpOnly` et `Secure` en HTTPS.
+Le serveur inscrit le choix dans le HTML avant le chargement de la feuille :
+aucun script n'est nécessaire pour appliquer le thème. Le retour après
+validation conserve le chemin et les filtres de la page. Les contrôles natifs,
+notamment les sélecteurs de date, utilisent aussi le jeu de couleurs actif.
+
+Le thème sombre ne change que les variables de couleur et `color-scheme`.
+Les valeurs de référence suivantes sont complétées par des couleurs de
+navigation et de survol contrastées ; `--accent` est distinct de
+`--button-bg` pour préserver le contraste des liens et du texte blanc.
+
+| Usage | Tokens | Valeurs sombres |
+| --- | --- | --- |
+| Fond, surface, séparateur | `--bg`, `--card`, `--line` | `#17121F`, `#211A2C`, `#665A78` |
+| Texte, secondaire | `--fg`, `--muted` | `#EDE7F6`, `#B8ADCB` |
+| Navigation, texte | `--nav-bg`, `--nav-fg` | `#2A1C40`, `#F3ECFB` |
+| Navigation courante, texte | `--nav-current-bg`, `--nav-current-fg` | `#50376D`, `#FFFFFF` |
+| Liens, bouton, survol, texte du bouton | `--accent`, `--button-bg`, `--accent-hover`, `--button-fg` | `#C4A5F5`, `#7C4DCC`, `#8052D1`, `#FFFFFF` |
+| Bordure de champ, focus, liseré | `--field-border`, `--focus`, `--focus-ring` | `#7D6F93`, `#E879F9`, `#17121F` |
+| Retard, aujourd'hui, succès, fond de danger | `--danger`, `--today`, `--ok`, `--danger-bg` | `#FF8A8A`, `#F5B25C`, `#86E0A3`, `#3F1220` |
+
+| Élément | Fond | Texte | Contraste |
+| --- | --- | --- | --- |
+| À faire | `#2E2738` | `#D9D1E6` | 9,71:1 |
+| Planifiée | `#0F3A38` | `#7EDDD3` | 7,83:1 |
+| En cours | `#3D2A0A` | `#F6C766` | 8,66:1 |
+| Terminée | `#123A22` | `#86E0A3` | 7,98:1 |
+| Bloquée | `#3F1220` | `#FDA4AF` | 8,42:1 |
+| Pro | `#2A3244` | `#C9D3E6` | 8,51:1 |
+| Perso | `#3A2236` | `#EBB8DD` | 8,50:1 |
+
+Contrastes WCAG calculés sur les couples de texte et leurs fonds effectifs :
+
+| Texte / fond | Contraste |
+| --- | --- |
+| `--fg` / `--bg`, `--card`, `--danger-bg` | 15,19:1 ; 13,90:1 ; 13,17:1 |
+| `--muted` / `--bg`, `--card`, `--danger-bg` | 8,64:1 ; 7,91:1 ; 7,49:1 |
+| `--nav-fg` / `--nav-bg` | 13,60:1 |
+| `--nav-current-fg` / `--nav-current-bg` | 9,96:1 |
+| `--accent` / `--bg`, `--card`, `--danger-bg`, `--todo-bg` | 8,79:1 ; 8,05:1 ; 7,62:1 ; 6,87:1 |
+| `--button-fg` / `--button-bg`, `--accent-hover` | 5,54:1 ; 5,19:1 |
+| `--danger` / `--bg`, `--card`, `--danger-bg`, `--todo-bg` | 8,10:1 ; 7,41:1 ; 7,02:1 ; 6,32:1 |
+| `--today` / `--bg`, `--card` | 9,98:1 ; 9,13:1 |
+| `--ok` / `--bg`, `--card` | 11,56:1 ; 10,57:1 |
+
+La bordure des champs atteint 4,00:1 sur le fond et 3,66:1 sur la surface.
+Le contour de focus atteint 7,47:1 sur le fond, 6,83:1 sur la surface,
+6,38:1 sur la navigation et 4,05:1 sur la page courante. Sur les boutons,
+son liseré atteint 3,32:1 au repos et 3,54:1 au survol. Ces composants non
+textuels atteignent ainsi au moins 3:1 ; les séparateurs restent décoratifs.
+Les icônes héritent de la couleur du texte et les badges, barres de priorité,
+matrices et vues d'agenda utilisent les mêmes tokens.
+
 ## Icônes et info-bulles
 
 Les pictogrammes SVG originaux sont intégrés dans `src/Web/View.php` et mis à
@@ -120,4 +178,5 @@ filtres sont actifs. L'en-tête de la liste reste visible au défilement ; sur
 dans le détail de chaque tâche. Les indicateurs restent visibles avec leur nom
 accessible et leur info-bulle au focus. Les cibles mesurent au moins 24 × 24 px ;
 sur écran mobile les boutons, actions et liens de navigation mesurent au moins
-44 × 44 px. Les couleurs et contrastes ne changent pas.
+44 × 44 px. Les couleurs et contrastes restent identiques à largeur donnée
+pour chaque thème.

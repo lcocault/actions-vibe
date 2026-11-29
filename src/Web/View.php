@@ -130,6 +130,8 @@ final class View
         })();
         $flashes = $data['flashes'] ?? [];
         $csrf = $data['csrf'] ?? '';
+        $theme = $data['theme'] ?? 'auto';
+        $currentUrl = $data['currentUrl'] ?? '/';
         ob_start();
         require __DIR__ . '/views/layout.php';
         return (string) ob_get_clean();
