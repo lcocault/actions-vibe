@@ -139,6 +139,6 @@ h2 { font-size: 1.1rem; margin: var(--space-lg) 0 var(--space-sm); }
     .task-table th { font-size: .8125rem; letter-spacing: 0; }
     .matrix td.cell { min-width: 0; padding: .5rem; }
     .matrix th { font-size: .8125rem; padding: .4rem; }
-    .btn, button, .btn-small, .matrix .count, .filter-panel summary, .top nav a:not(.btn) { min-width: 44px; min-height: 44px; }
+    .btn, button, .btn-small, .icon-action, .matrix .count, .filter-panel summary, .top nav a:not(.btn) { min-width: 44px; min-height: 44px; }
     .btn, .btn-small, .top nav a:not(.btn) { display: inline-flex; align-items: center; justify-content: center; }
 }

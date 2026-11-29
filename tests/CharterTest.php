@@ -73,6 +73,8 @@ foreach (glob(__DIR__ . '/../src/Web/views/*.php') as $template) {
 foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 0 4px var(--card)',
     'border: 1px solid var(--field-border)', 'td.overdue::before', 'dd.overdue::before',
     'td.due-today::before', 'dd.due-today::before', 'min-width: 24px; min-height: 24px',
+    '.btn, button, .btn-small, .icon-action, .matrix .count, .filter-panel summary, .top nav a:not(.btn) { min-width: 44px; min-height: 44px; }',
+    '.task-table th { position: sticky; top: 0;',
     '.has-tooltip:hover .tooltip, .has-tooltip:focus-visible .tooltip'] as $rule) {
     $ok = str_contains($css, $rule);
     echo ($ok ? 'OK   ' : 'FAIL ') . "règle $rule\n";
