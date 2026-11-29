@@ -74,6 +74,33 @@ $portal = new Portal(
 );
 
 $default = $portal->handle('GET', '/')['body'];
+check('thème automatique par défaut et formulaire sans JavaScript', str_contains($default, '<html lang="fr" data-theme="auto">')
+    && str_contains($default, 'method="post" action="/theme"')
+    && str_contains($default, '<option value="auto" selected>Automatique</option>'));
+foreach (['light', 'dark', 'auto'] as $theme) {
+    $response = $portal->handle('POST', '/theme', [], ['_csrf' => $session->csrfToken(), 'theme' => $theme, 'back' => '/agenda?view=week']);
+    check("choix $theme mémorisé et retour à la page", $response['status'] === 303
+        && $response['headers']['Location'] === '/agenda?view=week'
+        && str_contains($response['headers']['Set-Cookie'], "theme=$theme; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax"));
+    $_COOKIE['theme'] = $theme;
+    $html = $portal->handle('GET', '/login')['body'];
+    check("choix $theme rendu dès le HTML", str_contains($html, "data-theme=\"$theme\"")
+        && str_contains($html, "value=\"$theme\" selected"));
+}
+$_COOKIE['theme'] = '"><script>';
+check('cookie invalide ignoré', str_contains($portal->handle('GET', '/login')['body'], 'data-theme="auto"'));
+unset($_COOKIE['theme']);
+check('préférence protégée contre le CSRF', $portal->handle('POST', '/theme', [], ['theme' => 'dark'])['status'] === 403);
+check('préférence invalide refusée', $portal->handle('POST', '/theme', [], ['_csrf' => $session->csrfToken(), 'theme' => 'invalid'])['status'] === 400);
+check('méthode de préférence invalide refusée', $portal->handle('GET', '/theme')['status'] === 405);
+foreach (['//example.com', '/\\example.com', "/\r\nLocation: https://example.com"] as $back) {
+    $response = $portal->handle('POST', '/theme', [], ['_csrf' => $session->csrfToken(), 'theme' => 'dark', 'back' => $back]);
+    check('retour externe ou malformé refusé', $response['headers']['Location'] === '/');
+}
+$_SERVER['HTTPS'] = 'on';
+$response = $portal->handle('POST', '/theme', [], ['_csrf' => $session->csrfToken(), 'theme' => 'dark']);
+check('cookie sécurisé en HTTPS', str_contains($response['headers']['Set-Cookie'], '; Secure'));
+unset($_SERVER['HTTPS']);
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));
 check('le menu propose les tâches en cours', str_contains($default, 'href="/?status=en_cours">En cours</a>'));
 check('navigation active sur les actions', str_contains($default, 'aria-current="page" href="/">Actions</a>'));
