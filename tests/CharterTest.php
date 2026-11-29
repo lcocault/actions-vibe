@@ -22,19 +22,39 @@ function luminance(string $hex): float
 
 $failures = 0;
 foreach ([
+    'bg' => '#f4f0fa', 'card' => '#fcfaff', 'fg' => '#241b33', 'muted' => '#5d5370',
+    'nav-bg' => '#3b1f5c', 'nav-fg' => '#f3ecfb', 'nav-current-bg' => '#5b3488', 'nav-current-fg' => '#ffffff',
+    'accent' => '#6b3fa0', 'button-fg' => '#ffffff', 'line' => '#cfc3e0', 'field-border' => '#8c7ba8', 'focus' => '#c026d3',
+    'todo-bg' => '#ece6f3', 'todo-fg' => '#4e4560', 'scheduled-bg' => '#ddf3f1', 'scheduled-fg' => '#0f6b66',
+    'progress-bg' => '#fdf0d2', 'progress-fg' => '#8a4300', 'done-bg' => '#dcf5e3', 'done-fg' => '#166534',
+    'blocked-bg' => '#fce7ec', 'blocked-fg' => '#9f1239', 'danger' => '#b91c1c', 'today' => '#a14a00',
+    'pro-bg' => '#e3e7f0', 'pro-fg' => '#33415c', 'perso-bg' => '#f5e4f0', 'perso-fg' => '#6b2f5e',
+] as $name => $expected) {
+    $ok = isset($colors[$name]) && strtolower($colors[$name]) === $expected;
+    echo ($ok ? 'OK   ' : 'FAIL ') . "valeur $name\n";
+    $failures += $ok ? 0 : 1;
+}
+
+foreach ([
     ['fg', 'bg'], ['fg', 'card'], ['muted', 'bg'], ['muted', 'card'],
-    ['accent', 'bg'], ['accent', 'card'], ['card', 'accent'], ['card', 'accent-hover'],
+    ['nav-fg', 'nav-bg'], ['nav-current-fg', 'nav-current-bg'],
+    ['accent', 'bg'], ['accent', 'card'], ['button-fg', 'accent'], ['button-fg', 'accent-hover'],
     ['todo-fg', 'todo-bg'], ['scheduled-fg', 'scheduled-bg'],
-    ['progress-fg', 'progress-bg'], ['done-fg', 'done-bg'],
+    ['progress-fg', 'progress-bg'], ['done-fg', 'done-bg'], ['blocked-fg', 'blocked-bg'],
     ['pro-fg', 'pro-bg'], ['perso-fg', 'perso-bg'],
     ['danger', 'card'], ['danger', 'bg'], ['danger', 'danger-bg'],
-    ['progress-fg', 'card'], ['ok', 'card'], ['muted', 'danger-bg'],
+    ['today', 'card'], ['today', 'bg'], ['ok', 'card'], ['ok', 'bg'], ['muted', 'danger-bg'],
     ['accent', 'danger-bg'], ['fg', 'danger-bg'], ['accent', 'todo-bg'], ['danger', 'todo-bg'],
-] as [$foreground, $background]) {
+    ['focus', 'card', 3], ['focus', 'bg', 3],
+    ['field-border', 'card', 3], ['field-border', 'bg', 3],
+    ['card', 'nav-bg', 3], ['card', 'nav-current-bg', 3], ['card', 'accent', 3],
+] as $pair) {
+    [$foreground, $background] = $pair;
+    $minimum = $pair[2] ?? 4.5;
     $a = isset($colors[$foreground]) ? luminance($colors[$foreground]) : 0;
     $b = isset($colors[$background]) ? luminance($colors[$background]) : 0;
     $ratio = (max($a, $b) + 0.05) / (min($a, $b) + 0.05);
-    $ok = isset($colors[$foreground], $colors[$background]) && $ratio >= 4.5;
+    $ok = isset($colors[$foreground], $colors[$background]) && $ratio >= $minimum;
     echo ($ok ? 'OK   ' : 'FAIL ') . "$foreground / $background : " . number_format($ratio, 2) . PHP_EOL;
     $failures += $ok ? 0 : 1;
 }
@@ -43,5 +63,19 @@ $outsideRoot = substr($css, strlen($root[0] ?? ''));
 $ok = !preg_match('/#[0-9a-f]{3,8}\b/i', $outsideRoot);
 echo ($ok ? 'OK   ' : 'FAIL ') . "couleurs définies dans les tokens\n";
 $failures += $ok ? 0 : 1;
+
+foreach (glob(__DIR__ . '/../src/Web/views/*.php') as $template) {
+    $ok = !preg_match('/(?:style\s*=|<style\b|#[0-9a-f]{3,8}\b)/i', file_get_contents($template));
+    echo ($ok ? 'OK   ' : 'FAIL ') . 'gabarit sans couleur en dur : ' . basename($template) . PHP_EOL;
+    $failures += $ok ? 0 : 1;
+}
+
+foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 0 4px var(--card)',
+    'border: 1px solid var(--field-border)', 'td.overdue::before', 'dd.overdue::before',
+    'td.due-today::before', 'dd.due-today::before'] as $rule) {
+    $ok = str_contains($css, $rule);
+    echo ($ok ? 'OK   ' : 'FAIL ') . "règle $rule\n";
+    $failures += $ok ? 0 : 1;
+}
 
 exit($failures === 0 ? 0 : 1);
