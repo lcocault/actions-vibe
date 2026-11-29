@@ -69,9 +69,11 @@ check('liste par défaut exclut les tâches terminées', str_contains($default, 
 check('le menu propose les tâches en cours', str_contains($default, 'href="/?status=en_cours">En cours</a>'));
 check('navigation active sur les actions', str_contains($default, 'aria-current="page" href="/">Actions</a>'));
 check('liste affiche les indicateurs de catégorie, importance et statut', hasIcon($default, 'Pro')
-    && str_contains($default, 'class="imp imp-mineure">Mineure</span>')
+    && hasIcon($default, 'Mineure') && hasIcon($default, 'Critique')
     && hasIcon($default, 'À faire') && hasIcon($default, 'Planifiée') && hasIcon($default, 'En cours')
     && str_contains($default, 'tabindex="0" role="img" aria-label="Pro"'));
+check('filtres repliés par défaut et tableau dédié', str_contains($default, '<details class="filter-panel">')
+    && str_contains($default, '<summary>Filtres</summary>') && str_contains($default, 'class="task-list task-table"'));
 check('liste distingue les échéances dépassées et du jour', str_contains($default, 'class="opt overdue"')
     && str_contains($default, 'class="opt due-today"'));
 check('échéances futures, absentes ou terminées restent neutres',
@@ -82,6 +84,10 @@ check('échéances futures, absentes ou terminées restent neutres',
 $inProgress = $portal->handle('GET', '/', ['status' => 'en_cours'])['body'];
 check('la liste en cours ne montre que les tâches en cours', str_contains($inProgress, '<a href="/tasks/2">En cours</a>') && !str_contains($inProgress, '<a href="/tasks/1">À faire</a>') && !str_contains($inProgress, '<a href="/tasks/3">Terminée</a>'));
 check('navigation active sur les actions en cours', str_contains($inProgress, 'aria-current="page" href="/?status=en_cours">En cours</a>'));
+check('filtres actifs dépliés avec leur sélection', str_contains($inProgress, '<details class="filter-panel" open>')
+    && str_contains($inProgress, '<option value="en_cours" selected>') && str_contains($inProgress, 'href="/">Réinitialiser</a>'));
+check('filtre de catégorie déplié et sélectionné', str_contains($portal->handle('GET', '/', ['category' => 'Perso'])['body'], '<details class="filter-panel" open>')
+    && str_contains($portal->handle('GET', '/', ['category' => 'Perso'])['body'], '<option value="Perso" selected>'));
 
 $all = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('le filtre toutes affiche aussi les tâches terminées', str_contains($all, '<a href="/tasks/1">À faire</a>') && str_contains($all, '<a href="/tasks/2">En cours</a>') && str_contains($all, '<a href="/tasks/3">Terminée</a>'));

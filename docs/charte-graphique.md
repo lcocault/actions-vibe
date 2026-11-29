@@ -15,14 +15,16 @@ mode sombre ni d'animation.
 | Accent, survol, texte du bouton | `--accent`, `--accent-hover`, `--button-fg` | `#6B3FA0`, `#5B3488`, `#FFFFFF` |
 | Bordure de champ, focus | `--field-border`, `--focus` | `#8C7BA8`, `#C026D3` |
 | Retard, aujourd'hui, succès, fond de danger | `--danger`, `--today`, `--ok`, `--danger-bg` | `#B91C1C`, `#A14A00`, `#166534`, `#FCE7EC` |
-| Typographie | `--font` | police système sans empattement, corps 16 px / 1,5 |
-| Espacement | `--space-xs`, `--space-sm`, `--space-md`, `--space-lg` | 0,25 ; 0,5 ; 1 ; 1,5 rem |
+| Typographie | `--font` | police système sans empattement, corps 15 px / 1,4 |
+| Espacement | `--space-xs`, `--space-sm`, `--space-md`, `--space-lg` | 0,25 ; 0,5 ; 0,75 ; 1 rem |
+| Cellules | `--cell-y`, `--cell-x` | 0,25 rem verticalement ; 0,4 rem horizontalement |
 | Bordure et rayons | `--border`, `--radius-sm`, `--radius`, `--radius-pill` | 1 px ; 6 px ; 8 px ; 999 px |
 
 ### Statuts et catégories
 
 Utiliser chaque texte avec son fond associé, sans les intervertir. Les libellés
-restent toujours visibles ; « Bloquée » est un signal complémentaire.
+restent disponibles sous forme de texte ou de nom accessible ; « Bloquée » est
+un signal complémentaire.
 
 | Élément | Fond | Texte | Contraste |
 | --- | --- | --- | --- |
@@ -71,8 +73,9 @@ pas aux limites nécessaires pour identifier un champ.
 - La navigation possède un fond sombre distinct, un survol visible et
   `aria-current="page"` pour la page courante. Les liens dans le contenu
   conservent leur soulignement.
-- Les noms de projet restent sur des mots entiers ; le tableau défile
-  horizontalement si nécessaire.
+- Dans la liste des tâches, les noms et autres contenus longs peuvent être
+  coupés pour éviter le défilement horizontal. Les autres tableaux peuvent
+  défiler horizontalement si nécessaire.
 - Les couleurs sont définies par des variables CSS et non dans les gabarits.
   Les couples texte/fond doivent garder un contraste WCAG AA d'au moins 4,5:1.
   Vérification automatisée : `php tests/CharterTest.php`.
@@ -92,11 +95,29 @@ Ils ne nécessitent ni CDN, ni police, ni compilation.
 | Rouvrir, abandonner | Flèche circulaire, croix |
 | À faire, planifiée, en cours, terminée, bloquée | Cercle, calendrier, horloge, coche entourée, cercle barré |
 | Pro, Perso | Mallette, personne |
+| Mineure, Majeure, Critique | Une, deux ou trois barres |
 
 Les actions ne montrent que l'icône ; leur libellé inchangé est leur nom
 accessible et apparaît dans une info-bulle au survol et au focus clavier.
-Les pastilles de statut et de catégorie des listes suivent la même règle et
+Les pastilles de statut, d'importance et de catégorie de la liste suivent la même règle et
 restent accessibles au clavier. Les SVG sont décoratifs et masqués aux
 technologies d'assistance. Les zones d'action mesurent au moins 24 × 24 px,
 le focus reste visible et aucun JavaScript n'est nécessaire aux actions ou aux
 info-bulles. Les confirmations de suppression restent inchangées.
+
+## Densité et adaptation
+
+Le corps utilise 0,9375 rem, les titres sont resserrés et les textes secondaires
+ne descendent pas sous 0,8125 rem (13 px avec la taille par défaut du navigateur).
+Les espacements de sections, formulaires, cartes et cellules suivent les tokens
+ci-dessus. Les synthèses et les cases des matrices utilisent les mêmes espaces.
+Le détail d'une tâche présente deux paires libellé/valeur par ligne sur grand
+écran, puis une seule sur écran étroit.
+
+Les filtres sont regroupés dans un volet HTML repliable, ouvert lorsque des
+filtres sont actifs. L'en-tête de la liste reste visible au défilement ; sur
+écran étroit, les colonnes secondaires sont masquées et restent consultables
+dans le détail de chaque tâche. Les indicateurs restent visibles avec leur nom
+accessible et leur info-bulle au focus. Les cibles mesurent au moins 24 × 24 px ;
+sur écran mobile les boutons, actions et liens de navigation mesurent au moins
+44 × 44 px. Les couleurs et contrastes ne changent pas.
