@@ -20,8 +20,8 @@ $endError = $scheduleErrors['scheduled_end'] ?? null;
     </label>
     <?php if ($startError !== null): ?><span id="scheduled-start-error" class="error" role="alert"><?= View::h($startError) ?></span><?php endif; ?>
     <div class="schedule-shortcuts" aria-label="Raccourcis de date">
-        <button type="button" class="btn-small" data-date-offset="0">Aujourd’hui</button>
-        <button type="button" class="btn-small" data-date-offset="1">Demain</button>
+        <button type="button" class="btn-small" data-date-offset="0" hidden>Aujourd’hui</button>
+        <button type="button" class="btn-small" data-date-offset="1" hidden>Demain</button>
     </div>
     <label for="scheduled-end">Fin de planification (Europe/Paris)
         <input id="scheduled-end" type="datetime-local" name="scheduled_end" step="900" required

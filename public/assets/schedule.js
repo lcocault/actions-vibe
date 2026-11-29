@@ -20,6 +20,7 @@ document.querySelectorAll('.schedule-form').forEach((form) => {
     end.addEventListener('input', () => { endChanged = true; });
     start.addEventListener('input', updateEnd);
     form.querySelectorAll('[data-date-offset]').forEach((button) => {
+        button.hidden = false;
         button.addEventListener('click', () => {
             if (!start.value) return;
             const date = new Date();

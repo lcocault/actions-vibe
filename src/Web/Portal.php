@@ -28,6 +28,7 @@ final class Portal
         private readonly Session $session,
         private readonly AgendaRepository $agenda,
         private readonly ?Auth $auth = null,
+        private readonly ?DateTimeImmutable $currentTime = null,
     )
     {
     }
@@ -473,7 +474,7 @@ final class Portal
         $zone = new DateTimeZone('Europe/Paris');
         $start = isset($task['scheduled_start']) && $task['scheduled_start'] !== null
             ? (new DateTimeImmutable((string) $task['scheduled_start'], new DateTimeZone('UTC')))->setTimezone($zone)
-            : new DateTimeImmutable('now', $zone);
+            : ($this->currentTime ?? new DateTimeImmutable('now', $zone))->setTimezone($zone);
         if ($task['scheduled_start'] === null) {
             $minutes = (int) $start->format('i');
             $start = $start->setTime((int) $start->format('H'), $minutes, 0)
