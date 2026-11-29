@@ -40,6 +40,9 @@ final class View
             'blocked' => '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
             'pro' => '<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5h6v2M4 12h16"/>',
             'perso' => '<circle cx="12" cy="8" r="3"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
+            'importance-mineure' => '<path d="M5 19V9"/>',
+            'importance-majeure' => '<path d="M5 19V9m7 10V6"/>',
+            'importance-critique' => '<path d="M5 19V9m7 10V6m7 13V3"/>',
         ];
         return '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
             . $paths[$name] . '</svg>';
