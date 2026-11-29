@@ -52,7 +52,9 @@ $globalTask = $pdo->prepare(
 $globalTask->execute([4, 'Action Alpha', 'Pro', 'Critique', 'Alpha', 'todo', null, 90]);
 $globalTask->execute([5, 'Action Beta', 'Perso', 'Critique', 'Beta', 'in_progress', null, 60]);
 $globalTask->execute([6, 'Action terminée', 'Pro', 'Critique', 'Gamma', 'done', '2026-10-30', 300]);
-$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES (7, 'Planifiée', 'Pro', 'Mineure', 'scheduled', '2020-01-01T10:00:00Z', '2020-01-01T11:00:00Z')");
+$pdo->exec("INSERT INTO task (id, title, category, importance, status, scheduled_start, scheduled_end) VALUES
+    (7, 'Planifiée', 'Pro', 'Mineure', 'scheduled', '2020-01-01T10:00:00Z', '2020-01-01T11:00:00Z'),
+    (11, 'Sans durée', 'Pro', 'Mineure', 'todo', null, null)");
 $dateUpdate = $pdo->prepare('UPDATE task SET due_date = ? WHERE id = ?');
 $dateUpdate->execute([date('Y-m-d', strtotime('-1 day')), 1]);
 $dateUpdate->execute([date('Y-m-d'), 2]);
@@ -62,7 +64,14 @@ $pdo->exec('CREATE TABLE reserved_slot (id INTEGER PRIMARY KEY, title TEXT, star
 $projects = new ProjectRepository($pdo);
 $api = new TaskApi(new TaskRepository($pdo), new DependencyRepository($pdo), $projects);
 $session = new Session();
-$portal = new Portal($api, new ProjectApi($projects), $session, new AgendaRepository($pdo));
+$portal = new Portal(
+    $api,
+    new ProjectApi($projects),
+    $session,
+    new AgendaRepository($pdo),
+    null,
+    new DateTimeImmutable('2026-11-28 12:00:00', new DateTimeZone('Europe/Paris')),
+);
 
 $default = $portal->handle('GET', '/')['body'];
 check('liste par défaut exclut les tâches terminées', str_contains($default, '<a href="/tasks/1">À faire</a>') && str_contains($default, '<a href="/tasks/2">En cours</a>') && !str_contains($default, '<a href="/tasks/3">Terminée</a>'));
@@ -97,7 +106,26 @@ check('planification affichée en heure de Paris et dépassée', str_contains($s
 check('détail affiche le formulaire de planification et ses heures locales',
     str_contains($scheduled, 'action="/tasks/7/schedule"')
     && str_contains($scheduled, 'name="scheduled_start"')
-    && str_contains($scheduled, 'value="2020-01-01T11:00:00"'));
+    && str_contains($scheduled, 'value="2020-01-01T11:00:00"')
+    && str_contains($scheduled, 'step="900"')
+    && str_contains($scheduled, 'Aujourd’hui') && str_contains($scheduled, 'Demain')
+    && str_contains($scheduled, 'data-date-offset="0" hidden')
+    && str_contains($scheduled, 'src="/assets/schedule.js"'));
+$durationForm = $portal->handle('GET', '/tasks/4')['body'];
+check('formulaire de planification expose la durée estimée pour le calcul de fin',
+    str_contains($durationForm, 'data-duration-minutes="90"'));
+$defaultForm = $portal->handle('GET', '/tasks/4')['body'];
+check('valeurs par défaut utilisent le prochain quart et la durée estimée',
+    str_contains($defaultForm, 'name="scheduled_start" step="900" required')
+    && str_contains($defaultForm, 'value="2026-11-28T12:15:00"')
+    && str_contains($defaultForm, 'value="2026-11-28T13:45:00"'));
+$noDurationForm = $portal->handle('GET', '/tasks/11')['body'];
+check('valeur par défaut utilise une heure sans durée estimée',
+    str_contains($noDurationForm, 'value="2026-11-28T12:15:00"')
+    && str_contains($noDurationForm, 'value="2026-11-28T13:15:00"'));
+check('tâche déjà planifiée conserve ses bornes proposées',
+    str_contains($scheduled, 'value="2020-01-01T11:00:00"')
+    && str_contains($scheduled, 'value="2020-01-01T12:00:00"'));
 $listWithSchedule = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('liste affiche la plage de la tâche planifiée',
     str_contains($listWithSchedule, '01/01/2020 11:00:00 – 01/01/2020 12:00:00'));
@@ -159,6 +187,22 @@ $csrfFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
     'scheduled_end' => '2027-01-03T12:00:00',
 ]);
 check('formulaire de planification protégé contre le CSRF', $csrfFailure['status'] === 403
+    && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$nonexistent = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-03-28T02:30',
+    'scheduled_end' => '2027-03-28T03:30',
+]);
+check('heure inexistante refusée explicitement', $nonexistent['status'] === 422
+    && str_contains($nonexistent['body'], 'Cette heure n’existe pas en Europe/Paris')
+    && str_contains($nonexistent['body'], 'aria-describedby="scheduled-start-error"'));
+$ambiguous = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-10-31T02:30',
+    'scheduled_end' => '2027-10-31T03:30',
+]);
+check('heure ambiguë refusée explicitement', $ambiguous['status'] === 422
+    && str_contains($ambiguous['body'], 'Cette heure est ambiguë en Europe/Paris')
     && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
 $apiError = $api->handle('PATCH', '/api/tasks/1', [], '{"status":"scheduled","scheduled_start":"2027-01-01T10:00:00Z","scheduled_end":"2027-01-01T11:00:00Z"}');
 $scheduleFailure = $portal->handle('POST', '/tasks/1/schedule', [], [

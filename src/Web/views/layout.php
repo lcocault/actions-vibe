@@ -17,6 +17,7 @@ $activeNav = match ($view) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= View::h($title) ?> — Gestionnaire d'actions</title>
     <link rel="stylesheet" href="/assets/portal.css">
+    <script src="/assets/schedule.js" defer></script>
 </head>
 <body>
 <header class="top">
