@@ -1,2 +1,4 @@
 <?php use App\Web\View; ?>
-<span class="badge st-<?= View::h($task['status']) ?>"><?= View::h(View::STATUS_LABELS[$task['status']]) ?></span><?php if (View::isBlocked($task)): ?> <span class="badge st-bloquee" title="Des prérequis ne sont pas terminés">Bloquée</span><?php endif; ?>
+<?= View::indicator('badge st-' . $task['status'], match ($task['status']) {
+    'a_faire' => 'todo', 'scheduled' => 'scheduled', 'en_cours' => 'progress', 'terminee' => 'done',
+}, View::STATUS_LABELS[$task['status']]) ?><?php if (View::isBlocked($task)): ?> <?= View::indicator('badge st-bloquee', 'blocked', 'Bloquée — Des prérequis ne sont pas terminés') ?><?php endif; ?>

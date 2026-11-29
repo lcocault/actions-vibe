@@ -35,7 +35,7 @@
         <tr>
             <td><a href="/tasks/<?= (int) $task['id'] ?>"><?= View::h($task['title']) ?></a></td>
             <td class="opt project-name"><?= View::h($task['project'] ?? '') ?></td>
-            <td class="opt"><span class="cat cat-<?= View::h(strtolower($task['category'])) ?>"><?= View::h($task['category']) ?></span></td>
+            <td class="opt"><?= View::indicator('cat cat-' . strtolower($task['category']), strtolower($task['category']), $task['category']) ?></td>
             <td class="opt"><span class="imp imp-<?= View::h(strtolower($task['importance'])) ?>"><?= View::h($task['importance']) ?></span></td>
             <td class="opt <?= View::dueDateClass($task) ?>">
                 <?= View::h(View::date($task['due_date'])) ?>
@@ -54,7 +54,7 @@
             </td>
             <td class="actions opt">
                 <?php $back = 'list'; require __DIR__ . '/_status_form.php'; ?>
-                <a class="btn-small" href="/tasks/<?= (int) $task['id'] ?>/edit">Modifier</a>
+                <a class="btn-small icon-action has-tooltip" href="/tasks/<?= (int) $task['id'] ?>/edit" aria-label="Modifier"><?= View::iconContent('edit', 'Modifier') ?></a>
             </td>
         </tr>
     <?php endforeach; ?>

@@ -16,5 +16,6 @@ $endValue = $scheduleValues['scheduled_end'] ?? ($task['scheduled_end'] !== null
     <label>Fin de planification (Europe/Paris)
         <input type="datetime-local" name="scheduled_end" step="1" required value="<?= View::h($endValue) ?>">
     </label>
-    <button type="submit"><?= $task['status'] === 'scheduled' ? 'Modifier la planification' : 'Planifier' ?></button>
+    <?php $label = $task['status'] === 'scheduled' ? 'Modifier la planification' : 'Planifier'; ?>
+    <button type="submit" class="icon-action has-tooltip" aria-label="<?= View::h($label) ?>"><?= View::iconContent('schedule', $label) ?></button>
 </form>

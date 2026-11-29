@@ -72,7 +72,8 @@ foreach (glob(__DIR__ . '/../src/Web/views/*.php') as $template) {
 
 foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 0 4px var(--card)',
     'border: 1px solid var(--field-border)', 'td.overdue::before', 'dd.overdue::before',
-    'td.due-today::before', 'dd.due-today::before'] as $rule) {
+    'td.due-today::before', 'dd.due-today::before', 'min-width: 24px; min-height: 24px',
+    '.has-tooltip:hover .tooltip, .has-tooltip:focus-visible .tooltip'] as $rule) {
     $ok = str_contains($css, $rule);
     echo ($ok ? 'OK   ' : 'FAIL ') . "règle $rule\n";
     $failures += $ok ? 0 : 1;
