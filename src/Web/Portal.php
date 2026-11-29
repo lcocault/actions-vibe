@@ -21,6 +21,7 @@ use DateTimeZone;
 final class Portal
 {
     private const FIELDS = ['title', 'category', 'importance', 'due_date', 'recurrence', 'duration_minutes', 'description', 'project', 'conclusions'];
+    private string $currentUrl = '/';
 
     public function __construct(
         private readonly TaskApi $api,
@@ -42,6 +43,28 @@ final class Portal
     {
         $method = strtoupper($method);
         $path = rtrim($path, '/') ?: '/';
+        $this->currentUrl = $path . ($query === [] ? '' : '?' . http_build_query($query));
+
+        if ($path === '/theme') {
+            if ($method !== 'POST') {
+                return $this->notAllowed();
+            }
+            if (!$this->session->checkCsrf($post['_csrf'] ?? null)) {
+                return $this->page(403, 'Requête refusée', 'error', ['message' => 'Jeton CSRF invalide ou expiré. Rechargez la page et réessayez.']);
+            }
+            $theme = $post['theme'] ?? null;
+            if (!is_string($theme) || !in_array($theme, ['auto', 'light', 'dark'], true)) {
+                return $this->page(400, 'Requête invalide', 'error', ['message' => 'Thème invalide.']);
+            }
+            $back = $post['back'] ?? '/';
+            if (!is_string($back) || !preg_match('#^/(?!/)[^\x00-\x20\x7f\\\\]*$#D', $back)) {
+                $back = '/';
+            }
+            $response = $this->redirect($back);
+            $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? '; Secure' : '';
+            $response['headers']['Set-Cookie'] = 'theme=' . $theme . '; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax' . $secure;
+            return $response;
+        }
 
         if ($path === '/login') {
             if ($method === 'GET') {
@@ -703,7 +726,12 @@ final class Portal
      */
     private function page(int $status, string $title, string $view, array $data = []): array
     {
-        $data += ['csrf' => $this->session->csrfToken(), 'flashes' => $this->session->takeFlashes()];
+        $theme = $_COOKIE['theme'] ?? 'auto';
+        $data += [
+            'csrf' => $this->session->csrfToken(), 'flashes' => $this->session->takeFlashes(),
+            'theme' => is_string($theme) && in_array($theme, ['auto', 'light', 'dark'], true) ? $theme : 'auto',
+            'currentUrl' => $this->currentUrl,
+        ];
         return ['status' => $status, 'headers' => [], 'body' => View::render($view, $title, $data)];
     }
 

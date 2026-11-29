@@ -2,6 +2,7 @@
     --bg: #f4f0fa; --fg: #241b33; --muted: #5d5370; --card: #fcfaff; --line: #cfc3e0;
     --nav-bg: #3b1f5c; --nav-fg: #f3ecfb; --nav-current-bg: #5b3488; --nav-current-fg: #ffffff;
     --accent: #6b3fa0; --accent-hover: #5b3488; --button-fg: #ffffff;
+    --button-bg: #6b3fa0; --focus-ring: #fcfaff;
     --field-border: #8c7ba8; --focus: #c026d3;
     --danger: #b91c1c; --today: #a14a00; --ok: #166534;
     --todo-bg: #ece6f3; --todo-fg: #4e4560;
@@ -16,6 +17,56 @@
     --space-xs: .25rem; --space-sm: .5rem; --space-md: .75rem; --space-lg: 1rem;
     --cell-y: .25rem; --cell-x: .4rem;
     --border: 1px solid var(--line); --radius-sm: 6px; --radius: 8px; --radius-pill: 999px;
+    --dark-bg: #17121f; --dark-card: #211a2c; --dark-line: #665a78;
+    --dark-fg: #ede7f6; --dark-muted: #b8adcb;
+    --dark-nav-bg: #2a1c40; --dark-nav-current-bg: #50376d;
+    --dark-accent: #c4a5f5; --dark-button-bg: #7c4dcc; --dark-accent-hover: #6840ad;
+    --dark-field-border: #7d6f93; --dark-focus: #e879f9;
+    --dark-danger: #ff8a8a; --dark-today: #f5b25c; --dark-ok: #86e0a3;
+    --dark-todo-bg: #2e2738; --dark-todo-fg: #d9d1e6;
+    --dark-scheduled-bg: #0f3a38; --dark-scheduled-fg: #7eddd3;
+    --dark-progress-bg: #3d2a0a; --dark-progress-fg: #f6c766;
+    --dark-done-bg: #123a22; --dark-done-fg: #86e0a3;
+    --dark-blocked-bg: #3f1220; --dark-blocked-fg: #fda4af;
+    --dark-pro-bg: #2a3244; --dark-pro-fg: #c9d3e6;
+    --dark-perso-bg: #3a2236; --dark-perso-fg: #ebb8dd;
+    color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]):not([data-theme="dark"]) {
+        --bg: var(--dark-bg); --card: var(--dark-card); --line: var(--dark-line);
+        --fg: var(--dark-fg); --muted: var(--dark-muted);
+        --nav-bg: var(--dark-nav-bg); --nav-current-bg: var(--dark-nav-current-bg);
+        --accent: var(--dark-accent); --button-bg: var(--dark-button-bg); --accent-hover: var(--dark-accent-hover);
+        --field-border: var(--dark-field-border); --focus: var(--dark-focus); --focus-ring: var(--dark-bg);
+        --danger: var(--dark-danger); --today: var(--dark-today); --ok: var(--dark-ok);
+        --todo-bg: var(--dark-todo-bg); --todo-fg: var(--dark-todo-fg);
+        --scheduled-bg: var(--dark-scheduled-bg); --scheduled-fg: var(--dark-scheduled-fg);
+        --progress-bg: var(--dark-progress-bg); --progress-fg: var(--dark-progress-fg);
+        --done-bg: var(--dark-done-bg); --done-fg: var(--dark-done-fg);
+        --blocked-bg: var(--dark-blocked-bg); --blocked-fg: var(--dark-blocked-fg);
+        --pro-bg: var(--dark-pro-bg); --pro-fg: var(--dark-pro-fg);
+        --perso-bg: var(--dark-perso-bg); --perso-fg: var(--dark-perso-fg);
+        --danger-bg: var(--dark-blocked-bg);
+        color-scheme: dark;
+    }
+}
+:root[data-theme="dark"] {
+    --bg: var(--dark-bg); --card: var(--dark-card); --line: var(--dark-line);
+    --fg: var(--dark-fg); --muted: var(--dark-muted);
+    --nav-bg: var(--dark-nav-bg); --nav-current-bg: var(--dark-nav-current-bg);
+    --accent: var(--dark-accent); --button-bg: var(--dark-button-bg); --accent-hover: var(--dark-accent-hover);
+    --field-border: var(--dark-field-border); --focus: var(--dark-focus); --focus-ring: var(--dark-bg);
+    --danger: var(--dark-danger); --today: var(--dark-today); --ok: var(--dark-ok);
+    --todo-bg: var(--dark-todo-bg); --todo-fg: var(--dark-todo-fg);
+    --scheduled-bg: var(--dark-scheduled-bg); --scheduled-fg: var(--dark-scheduled-fg);
+    --progress-bg: var(--dark-progress-bg); --progress-fg: var(--dark-progress-fg);
+    --done-bg: var(--dark-done-bg); --done-fg: var(--dark-done-fg);
+    --blocked-bg: var(--dark-blocked-bg); --blocked-fg: var(--dark-blocked-fg);
+    --pro-bg: var(--dark-pro-bg); --pro-fg: var(--dark-pro-fg);
+    --perso-bg: var(--dark-perso-bg); --perso-fg: var(--dark-perso-fg);
+    --danger-bg: var(--dark-blocked-bg);
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: .9375rem/1.4 var(--font); }
@@ -28,19 +79,21 @@ a { color: var(--accent); }
 .brand { font-weight: 700; color: var(--nav-fg); text-decoration: none; }
 main { max-width: 1100px; margin: 0 auto; padding: var(--space-md); }
 h1 { font-size: 1.3rem; margin: var(--space-sm) 0 var(--space-md); }
-.btn, button, .btn-small { display: inline-block; padding: .45rem .9rem; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--button-fg); font: inherit; text-decoration: none; cursor: pointer; }
+.btn, button, .btn-small { display: inline-block; padding: .45rem .9rem; border: 1px solid var(--button-bg); border-radius: var(--radius-sm); background: var(--button-bg); color: var(--button-fg); font: inherit; text-decoration: none; cursor: pointer; }
 .btn:hover, button:not(.btn-small):hover { background: var(--accent-hover); }
 .btn-small:hover { background: var(--todo-bg); }
-.btn-small { padding: .2rem .6rem; font-size: .85rem; background: var(--transparent); color: var(--accent); }
+.btn-small { padding: .2rem .6rem; font-size: .85rem; background: var(--transparent); color: var(--accent); border-color: var(--accent); }
 .btn-small.danger { color: var(--danger); border-color: var(--danger); }
 form.inline { display: inline; }
+.theme-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.theme-form select { width: auto; }
 .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .filter-panel { margin-bottom: var(--space-md); }
 .filter-panel summary { cursor: pointer; min-height: 24px; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: end; margin-top: var(--space-sm); }
 .filters label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); }
 select, input[type=text], input[type=password], input[type=date], input[type=datetime-local], input[type=number], textarea { width: 100%; padding: .45rem; border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--card); color: var(--fg); font: inherit; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px var(--card); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px var(--focus-ring); }
 .icon { display: block; width: 1.15rem; height: 1.15rem; flex: none; }
 .icon-action, .icon-indicator { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; box-sizing: border-box; }
 .icon-action { padding: .3rem; }
