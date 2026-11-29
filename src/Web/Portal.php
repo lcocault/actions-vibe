@@ -330,7 +330,10 @@ final class Portal
     private function show(int $id): array
     {
         $task = $this->load($id);
-        return $task === null ? $this->missing() : $this->page(200, $task['title'], 'show', ['task' => $task]);
+        return $task === null ? $this->missing() : $this->page(200, $task['title'], 'show', [
+            'task' => $task,
+            'scheduleValues' => $this->scheduleDefaults($task),
+        ]);
     }
 
     private function edit(int $id): array
@@ -406,6 +409,23 @@ final class Portal
             'scheduled_start' => is_string($start) ? $start : '',
             'scheduled_end' => is_string($end) ? $end : '',
         ];
+        $localErrors = [];
+        foreach (['scheduled_start' => $start, 'scheduled_end' => $end] as $field => $value) {
+            $error = $this->localScheduleError($value);
+            if ($error !== null) {
+                $localErrors[$field] = $error;
+            }
+        }
+        if ($localErrors !== []) {
+            $task = $this->load($id);
+            return $task === null
+                ? $this->missing()
+                : $this->page(422, $task['title'], 'show', [
+                    'task' => $task,
+                    'scheduleErrors' => $localErrors,
+                    'scheduleValues' => $values,
+                ]);
+        }
         $r = $this->call('PATCH', "/api/tasks/$id", [
             'status' => 'scheduled',
             'scheduled_start' => $this->scheduleInstant($start),
@@ -445,6 +465,60 @@ final class Portal
             return $value;
         }
         return $date->format('Y-m-d\TH:i:sP');
+    }
+
+    /** @param array<string,mixed> $task @return array{scheduled_start:string,scheduled_end:string} */
+    private function scheduleDefaults(array $task): array
+    {
+        $zone = new DateTimeZone('Europe/Paris');
+        $start = isset($task['scheduled_start']) && $task['scheduled_start'] !== null
+            ? (new DateTimeImmutable((string) $task['scheduled_start'], new DateTimeZone('UTC')))->setTimezone($zone)
+            : new DateTimeImmutable('now', $zone);
+        if ($task['scheduled_start'] === null) {
+            $minutes = (int) $start->format('i');
+            $start = $start->setTime((int) $start->format('H'), $minutes, 0)
+                ->modify('+' . (15 - ($minutes % 15)) . ' minutes');
+        }
+        $end = isset($task['scheduled_end']) && $task['scheduled_end'] !== null
+            ? (new DateTimeImmutable((string) $task['scheduled_end'], new DateTimeZone('UTC')))->setTimezone($zone)
+            : $start->modify('+' . max(1, (int) ($task['duration_minutes'] ?? 0) ?: 60) . ' minutes');
+        return [
+            'scheduled_start' => $start->format('Y-m-d\TH:i:s'),
+            'scheduled_end' => $end->format('Y-m-d\TH:i:s'),
+        ];
+    }
+
+    private function localScheduleError(mixed $value): ?string
+    {
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/D', $value)) {
+            return null;
+        }
+        $local = strlen($value) === 16 ? $value . ':00' : $value;
+        $naive = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s', $local, new DateTimeZone('UTC'));
+        $errors = DateTimeImmutable::getLastErrors();
+        if ($naive === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $naive->format('Y-m-d\TH:i:s') !== $local) {
+            return null;
+        }
+        $zone = new DateTimeZone('Europe/Paris');
+        $offsets = [];
+        foreach ($zone->getTransitions($naive->getTimestamp() - 172800, $naive->getTimestamp() + 172800) as $transition) {
+            $offsets[(int) $transition['offset']] = true;
+        }
+        $matches = [];
+        foreach (array_keys($offsets) as $offset) {
+            $candidate = $naive->modify(sprintf('%+d seconds', -$offset))->setTimezone($zone);
+            if ($candidate->format('Y-m-d\TH:i:s') === $local) {
+                $matches[] = $candidate;
+            }
+        }
+        if (count($matches) === 0) {
+            return 'Cette heure n’existe pas en Europe/Paris lors du changement d’heure. Choisissez une autre heure.';
+        }
+        if (count($matches) > 1) {
+            return 'Cette heure est ambiguë en Europe/Paris lors du changement d’heure. Choisissez une autre heure.';
+        }
+        return null;
     }
 
     private function delete(int $id): array

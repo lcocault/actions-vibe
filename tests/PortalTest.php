@@ -97,7 +97,13 @@ check('planification affichée en heure de Paris et dépassée', str_contains($s
 check('détail affiche le formulaire de planification et ses heures locales',
     str_contains($scheduled, 'action="/tasks/7/schedule"')
     && str_contains($scheduled, 'name="scheduled_start"')
-    && str_contains($scheduled, 'value="2020-01-01T11:00:00"'));
+    && str_contains($scheduled, 'value="2020-01-01T11:00:00"')
+    && str_contains($scheduled, 'step="900"')
+    && str_contains($scheduled, 'Aujourd’hui') && str_contains($scheduled, 'Demain')
+    && str_contains($scheduled, 'src="/assets/schedule.js"'));
+$durationForm = $portal->handle('GET', '/tasks/4')['body'];
+check('formulaire de planification expose la durée estimée pour le calcul de fin',
+    str_contains($durationForm, 'data-duration-minutes="90"'));
 $listWithSchedule = $portal->handle('GET', '/', ['status' => 'all'])['body'];
 check('liste affiche la plage de la tâche planifiée',
     str_contains($listWithSchedule, '01/01/2020 11:00:00 – 01/01/2020 12:00:00'));
@@ -159,6 +165,22 @@ $csrfFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
     'scheduled_end' => '2027-01-03T12:00:00',
 ]);
 check('formulaire de planification protégé contre le CSRF', $csrfFailure['status'] === 403
+    && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
+$nonexistent = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-03-28T02:30',
+    'scheduled_end' => '2027-03-28T03:30',
+]);
+check('heure inexistante refusée explicitement', $nonexistent['status'] === 422
+    && str_contains($nonexistent['body'], 'Cette heure n’existe pas en Europe/Paris')
+    && str_contains($nonexistent['body'], 'aria-describedby="scheduled-start-error"'));
+$ambiguous = $portal->handle('POST', '/tasks/1/schedule', [], [
+    '_csrf' => $session->csrfToken(),
+    'scheduled_start' => '2027-10-31T02:30',
+    'scheduled_end' => '2027-10-31T03:30',
+]);
+check('heure ambiguë refusée explicitement', $ambiguous['status'] === 422
+    && str_contains($ambiguous['body'], 'Cette heure est ambiguë en Europe/Paris')
     && $pdo->query('SELECT status FROM task WHERE id = 1')->fetchColumn() === 'todo');
 $apiError = $api->handle('PATCH', '/api/tasks/1', [], '{"status":"scheduled","scheduled_start":"2027-01-01T10:00:00Z","scheduled_end":"2027-01-01T11:00:00Z"}');
 $scheduleFailure = $portal->handle('POST', '/tasks/1/schedule', [], [
