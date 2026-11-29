@@ -220,19 +220,9 @@ final class Portal
         $periodStart = $monday->setTimezone(new DateTimeZone('UTC'));
         $periodEnd = $nextMonday->setTimezone(new DateTimeZone('UTC'));
 
-        $items = $this->agenda->findAll($periodStart, $periodEnd, $category);
-        $days = [];
-        for ($i = 0; $i < 7; $i++) {
-            $dayStart = $monday->modify("+$i days");
-            $dayEnd = $dayStart->modify('+1 day');
-            $dayItems = [];
-            foreach ($items as $item) {
-                if (new DateTimeImmutable($item['starts_at']) < $dayEnd && new DateTimeImmutable($item['ends_at']) > $dayStart) {
-                    $dayItems[] = $item;
-                }
-            }
-            $days[] = ['date' => $dayStart, 'items' => $dayItems];
-        }
+        $now = new DateTimeImmutable('now', $zone);
+        $items = $this->agenda->findAll($periodStart, $periodEnd, $category, $now);
+        $days = $this->buildAgendaDays($items, $monday, $now, $zone);
 
         return $this->page(200, 'Agenda — semaine ' . $week, 'agenda', [
             'week' => $week,
@@ -241,8 +231,100 @@ final class Portal
             'todayWeek' => (new DateTimeImmutable('now', $zone))->format('o-\WW'),
             'category' => $category?->value,
             'days' => $days,
+            'timeLabels' => range(7, 20),
             'hasItems' => $items !== [],
         ]);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $items
+     * @return list<array<string,mixed>>
+     */
+    private function buildAgendaDays(array $items, DateTimeImmutable $monday, DateTimeImmutable $now, DateTimeZone $zone): array
+    {
+        $days = [];
+        for ($i = 0; $i < 7; $i++) {
+            $dayStart = $monday->modify("+$i days");
+            $dayEnd = $dayStart->modify('+1 day');
+            $visibleStart = $dayStart->setTime(7, 0);
+            $visibleEnd = $dayStart->setTime(21, 0);
+            $beforeItems = [];
+            $afterItems = [];
+            $gridItems = [];
+
+            foreach ($items as $item) {
+                $itemStart = (new DateTimeImmutable($item['starts_at']))->setTimezone($zone);
+                $itemEnd = (new DateTimeImmutable($item['ends_at']))->setTimezone($zone);
+                if ($itemStart >= $dayEnd || $itemEnd <= $dayStart) {
+                    continue;
+                }
+
+                $segmentStart = $itemStart < $dayStart ? $dayStart : $itemStart;
+                $segmentEnd = $itemEnd > $dayEnd ? $dayEnd : $itemEnd;
+                $entry = [
+                    'item' => $item,
+                    'start' => $segmentStart,
+                    'end' => $segmentEnd,
+                    'continuesBeforeDay' => $itemStart < $dayStart,
+                    'continuesAfterDay' => $itemEnd > $dayEnd,
+                ];
+                $displayStart = $segmentStart < $visibleStart ? $visibleStart : $segmentStart;
+                $displayEnd = $segmentEnd > $visibleEnd ? $visibleEnd : $segmentEnd;
+
+                if ($segmentEnd <= $visibleStart) {
+                    $entry['offHours'] = 'before';
+                    $beforeItems[] = $entry;
+                } elseif ($segmentStart >= $visibleEnd) {
+                    $entry['offHours'] = 'after';
+                    $afterItems[] = $entry;
+                } else {
+                    $startSeconds = $displayStart->getTimestamp() - $visibleStart->getTimestamp();
+                    $endSeconds = $displayEnd->getTimestamp() - $visibleStart->getTimestamp();
+                    $entry['continuesBeforeHours'] = $segmentStart < $visibleStart;
+                    $entry['continuesAfterHours'] = $segmentEnd > $visibleEnd;
+                    $entry['gridStart'] = max(1, intdiv($startSeconds, 60) + 1);
+                    $entry['gridEnd'] = min(841, intdiv($endSeconds + 59, 60) + 1);
+                    $entry['laneEnd'] = $displayEnd->getTimestamp();
+                    $entry['laneStart'] = $displayStart->getTimestamp();
+                    $gridItems[] = $entry;
+                }
+            }
+
+            usort($gridItems, static fn(array $a, array $b): int => $a['laneStart'] <=> $b['laneStart']
+                ?: $a['laneEnd'] <=> $b['laneEnd']);
+            $activeLanes = [];
+            $laneCount = 1;
+            foreach ($gridItems as &$entry) {
+                foreach ($activeLanes as $lane => $end) {
+                    if ($end <= $entry['laneStart']) {
+                        unset($activeLanes[$lane]);
+                    }
+                }
+                $lane = 0;
+                while (isset($activeLanes[$lane])) {
+                    $lane++;
+                }
+                $entry['lane'] = $lane;
+                $activeLanes[$lane] = $entry['laneEnd'];
+                $laneCount = max($laneCount, count($activeLanes));
+            }
+            unset($entry);
+
+            $currentMinute = null;
+            if ($now->format('Y-m-d') === $dayStart->format('Y-m-d') && $now >= $visibleStart && $now <= $visibleEnd) {
+                $currentMinute = intdiv($now->getTimestamp() - $visibleStart->getTimestamp(), 60);
+            }
+            $days[] = [
+                'date' => $dayStart,
+                'beforeItems' => $beforeItems,
+                'items' => $gridItems,
+                'afterItems' => $afterItems,
+                'laneCount' => $laneCount,
+                'currentMinute' => $currentMinute,
+            ];
+        }
+
+        return $days;
     }
 
     private function show(int $id): array

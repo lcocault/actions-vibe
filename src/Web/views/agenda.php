@@ -22,29 +22,44 @@
 <?php if ($week !== $todayWeek): ?>
     <p><a href="/agenda?semaine=<?= View::h($todayWeek) ?><?= $filter ?>">Aujourd'hui</a></p>
 <?php endif; ?>
-<?php if (!$hasItems): ?>
-    <p class="empty">Aucune réunion ni tâche planifiée cette semaine.</p>
-<?php else: ?>
-<div class="agenda-days">
-<?php foreach ($days as $day): ?>
-    <section class="agenda-day">
-        <h2><?= View::h($day['date']->format('D d/m')) ?></h2>
-        <?php if ($day['items'] === []): ?>
-            <p class="muted">Aucun élément</p>
-        <?php endif; ?>
-        <?php foreach ($day['items'] as $item): ?>
-            <?php $isTask = $item['kind'] === 'task'; ?>
-            <?php $start = new \DateTimeImmutable($item['starts_at']); ?>
-            <?php $end = new \DateTimeImmutable($item['ends_at']); ?>
-            <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>">
-                <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::indicator('cat cat-' . strtolower($item['category']), strtolower($item['category']), $item['category']) ?></span>
-                <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
-                <small><?= View::h($start->setTimezone(new \DateTimeZone('Europe/Paris'))->format('H:i')) ?>–<?= View::h($end->setTimezone(new \DateTimeZone('Europe/Paris'))->format('H:i')) ?></small>
-                <?php if ($isTask && $item['overdue']): ?><small class="overdue">Créneau dépassé</small><?php endif; ?>
-                <?php if ($item['conflict']): ?><small class="overdue">Conflit avec <?= $isTask ? 'une réunion' : 'une tâche' ?></small><?php endif; ?>
-            </article>
-        <?php endforeach; ?>
-    </section>
-<?php endforeach; ?>
+<?php if (!$hasItems): ?><p class="empty">Aucune réunion ni tâche planifiée cette semaine.</p><?php endif; ?>
+<div class="agenda-calendar" role="group" aria-label="Calendrier hebdomadaire">
+    <div class="agenda-calendar-corner" aria-hidden="true"></div>
+    <div class="agenda-time-axis" aria-hidden="true">
+        <?php foreach ($timeLabels as $hour): ?><span><?= sprintf('%02d:00', $hour) ?></span><?php endforeach; ?>
+        <span class="agenda-time-end">21:00</span>
+    </div>
+    <?php foreach ($days as $index => $day): ?>
+        <?php $dayColumn = (int) $index + 2; $dayId = 'agenda-day-' . $day['date']->format('Y-m-d'); ?>
+        <section class="agenda-day" data-date="<?= View::h($day['date']->format('Y-m-d')) ?>" style="--day-column: <?= $dayColumn ?>" role="group" aria-labelledby="<?= View::h($dayId) ?>">
+            <h2 id="<?= View::h($dayId) ?>"><?= View::h($day['date']->format('D d/m')) ?></h2>
+            <?php if ($day['beforeItems'] !== []): ?>
+                <div class="agenda-off-hours before" style="grid-column: var(--day-column); grid-row: 2">
+                    <strong>Avant 07:00</strong>
+                    <?php foreach ($day['beforeItems'] as $entry): ?>
+                        <?php $itemPlacement = ''; ?>
+                        <?php require __DIR__ . '/_agenda_item.php'; ?>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <div class="agenda-timeline" style="--lanes: <?= (int) $day['laneCount'] ?>; grid-column: var(--day-column); grid-row: 3">
+                <?php if ($day['currentMinute'] !== null): ?>
+                    <span class="agenda-now" style="--minute: <?= (int) $day['currentMinute'] * 2 ?>" role="img" aria-label="Heure actuelle"></span>
+                <?php endif; ?>
+                <?php foreach ($day['items'] as $entry): ?>
+                    <?php $itemPlacement = 'style="grid-row: ' . (int) $entry['gridStart'] . ' / ' . (int) $entry['gridEnd'] . '; grid-column: ' . ((int) $entry['lane'] + 1) . '"'; ?>
+                    <?php require __DIR__ . '/_agenda_item.php'; ?>
+                <?php endforeach; ?>
+            </div>
+            <?php if ($day['afterItems'] !== []): ?>
+                <div class="agenda-off-hours after" style="grid-column: var(--day-column); grid-row: 4">
+                    <strong>Après 21:00</strong>
+                    <?php foreach ($day['afterItems'] as $entry): ?>
+                        <?php $itemPlacement = ''; ?>
+                        <?php require __DIR__ . '/_agenda_item.php'; ?>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+    <?php endforeach; ?>
 </div>
-<?php endif; ?>
