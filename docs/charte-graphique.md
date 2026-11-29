@@ -8,10 +8,13 @@ mode sombre ni d'animation.
 
 | Usage | Tokens | Valeurs |
 | --- | --- | --- |
-| Fond, surface, bordure | `--bg`, `--card`, `--line` | `#F9F9F7`, `#FFFFFF`, `#D6D9DF` |
-| Texte, texte secondaire | `--fg`, `--muted` | `#1B1F27`, `#5B6372` |
-| Accent, survol | `--accent`, `--accent-hover` | `#0B4F9C`, `#073C79` |
-| Danger, succès | `--danger`, `--ok`, `--danger-bg` | `#B91C1C`, `#15803D`, `#FBE9E9` |
+| Fond, surface, séparateur | `--bg`, `--card`, `--line` | `#F4F0FA`, `#FCFAFF`, `#CFC3E0` |
+| Texte, texte secondaire | `--fg`, `--muted` | `#241B33`, `#5D5370` |
+| Navigation, texte | `--nav-bg`, `--nav-fg` | `#3B1F5C`, `#F3ECFB` |
+| Page courante : fond, texte | `--nav-current-bg`, `--nav-current-fg` | `#5B3488`, `#FFFFFF` |
+| Accent, survol, texte du bouton | `--accent`, `--accent-hover`, `--button-fg` | `#6B3FA0`, `#5B3488`, `#FFFFFF` |
+| Bordure de champ, focus | `--field-border`, `--focus` | `#8C7BA8`, `#C026D3` |
+| Retard, aujourd'hui, succès, fond de danger | `--danger`, `--today`, `--ok`, `--danger-bg` | `#B91C1C`, `#A14A00`, `#166534`, `#FCE7EC` |
 | Typographie | `--font` | police système sans empattement, corps 16 px / 1,5 |
 | Espacement | `--space-xs`, `--space-sm`, `--space-md`, `--space-lg` | 0,25 ; 0,5 ; 1 ; 1,5 rem |
 | Bordure et rayons | `--border`, `--radius-sm`, `--radius`, `--radius-pill` | 1 px ; 6 px ; 8 px ; 999 px |
@@ -23,24 +26,49 @@ restent toujours visibles ; « Bloquée » est un signal complémentaire.
 
 | Élément | Fond | Texte | Contraste |
 | --- | --- | --- | --- |
-| À faire (`--todo-bg` / `--todo-fg`) | `#F3F4F6` | `#4B5563` | 6,87:1 |
-| Planifiée (`--scheduled-bg` / `--scheduled-fg`) | `#EAF1FE` | `#2563EB` | 4,56:1 |
-| En cours (`--progress-bg` / `--progress-fg`) | `#FEF3C7` | `#B45309` | 4,51:1 |
-| Terminée (`--done-bg` / `--done-fg`) | `#DCFCE7` | `#15803D` | 4,57:1 |
-| Pro (`--pro-bg` / `--pro-fg`) | `#E2E8F0` | `#334155` | 8,40:1 |
-| Perso (`--perso-bg` / `--perso-fg`) | `#E3EFE4` | `#3F6B45` | 5,22:1 |
+| À faire (`--todo-bg` / `--todo-fg`) | `#ECE6F3` | `#4E4560` | 7,33:1 |
+| Planifiée (`--scheduled-bg` / `--scheduled-fg`) | `#DDF3F1` | `#0F6B66` | 5,48:1 |
+| En cours (`--progress-bg` / `--progress-fg`) | `#FDF0D2` | `#8A4300` | 6,44:1 |
+| Terminée (`--done-bg` / `--done-fg`) | `#DCF5E3` | `#166534` | 6,18:1 |
+| Bloquée (`--blocked-bg` / `--blocked-fg`) | `#FCE7EC` | `#9F1239` | 6,79:1 |
+| Pro (`--pro-bg` / `--pro-fg`) | `#E3E7F0` | `#33415C` | 8,26:1 |
+| Perso (`--perso-bg` / `--perso-fg`) | `#F5E4F0` | `#6B2F5E` | 7,86:1 |
 
 Les catégories associent un symbole au libellé. L'importance associe au
 libellé une, deux ou trois barres de couleur `--accent`, respectivement pour
 Mineure, Majeure et Critique. Aucun de ces signaux ne repose sur la couleur
 seule.
 
-## Règles d'usage
+## Contrastes et règles d'usage
+
+Les rapports ci-dessous sont calculés selon la luminance relative WCAG. Chaque
+couple texte/fond atteint 4,5:1 pour le texte normal ; les couples des badges
+figurent dans le tableau précédent.
+
+| Texte / fond | Contraste |
+| --- | --- |
+| `--fg` / `--bg`, `--card`, `--danger-bg` | 14,61:1 ; 15,83:1 ; 13,90:1 |
+| `--muted` / `--bg`, `--card`, `--danger-bg` | 6,36:1 ; 6,90:1 ; 6,05:1 |
+| `--nav-fg` / `--nav-bg` | 11,85:1 |
+| `--nav-current-fg` / `--nav-current-bg` | 9,16:1 |
+| `--accent` / `--bg`, `--card`, `--danger-bg`, `--todo-bg` | 6,57:1 ; 7,12:1 ; 6,25:1 ; 6,04:1 |
+| `--button-fg` / `--accent`, `--accent-hover` | 7,38:1 ; 9,16:1 |
+| `--danger` / `--bg`, `--card`, `--danger-bg`, `--todo-bg` | 5,76:1 ; 6,24:1 ; 5,48:1 ; 5,29:1 |
+| `--today` / `--bg`, `--card` | 5,35:1 ; 5,80:1 |
+| `--ok` / `--bg`, `--card` | 6,35:1 ; 6,88:1 |
+
+Pour les composants non textuels, la bordure `--field-border` atteint 3,39:1
+sur `--bg` et 3,67:1 sur `--card`. Le focus `--focus` atteint 4,19:1 sur
+`--bg` et 4,54:1 sur `--card`. Il est entouré d'un liseré `--card` : celui-ci
+contraste aussi avec la navigation (13,18:1), la page courante (8,84:1) et
+l'accent des boutons (7,12:1). `--line` est réservé aux séparateurs décoratifs,
+pas aux limites nécessaires pour identifier un champ.
 
 - Une date butée passée d'une tâche non terminée utilise `--danger` ; celle du
-  jour utilise `--progress-fg`. Les autres dates restent neutres. La comparaison
-  utilise la date du serveur, comme le calcul de retard existant.
-- La navigation possède un fond de surface distinct, un survol visible et
+  jour utilise `--today`. Les préfixes « En retard » et « Aujourd’hui »
+  distinguent ces dates sans dépendre de la couleur. Les autres dates restent
+  neutres. La comparaison utilise la date du serveur.
+- La navigation possède un fond sombre distinct, un survol visible et
   `aria-current="page"` pour la page courante. Les liens dans le contenu
   conservent leur soulignement.
 - Les noms de projet restent sur des mots entiers ; le tableau défile
