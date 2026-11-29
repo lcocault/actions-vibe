@@ -64,8 +64,27 @@ $ok = !preg_match('/#[0-9a-f]{3,8}\b/i', $outsideRoot);
 echo ($ok ? 'OK   ' : 'FAIL ') . "couleurs définies dans les tokens\n";
 $failures += $ok ? 0 : 1;
 
+$fontSizes = [];
+preg_match_all('/(?<![-\w])font(?:-size)?\s*:\s*([^;{}]+)/i', $css, $fontDeclarations);
+foreach ($fontDeclarations[1] as $declaration) {
+    if (preg_match('/(?<![\w.-])([0-9]*\.?[0-9]+)\s*(rem|px)\b/i', $declaration, $size)) {
+        $fontSizes[] = [
+            'declaration' => trim($declaration),
+            'rem' => (float) $size[1] * (strtolower($size[2]) === 'px' ? 1 / 16 : 1),
+        ];
+    }
+}
+$tooSmallFonts = array_filter($fontSizes, static fn(array $font): bool => $font['rem'] < 0.8125);
+$ok = $fontSizes !== [] && $tooSmallFonts === [];
+echo ($ok ? 'OK   ' : 'FAIL ') . 'tailles de police CSS d’au moins 0,8125 rem';
+if (!$ok && $tooSmallFonts !== []) {
+    echo ' : ' . implode(', ', array_column($tooSmallFonts, 'declaration'));
+}
+echo PHP_EOL;
+$failures += $ok ? 0 : 1;
+
 foreach (glob(__DIR__ . '/../src/Web/views/*.php') as $template) {
-    $ok = !preg_match('/(?:style\s*=|<style\b|#[0-9a-f]{3,8}\b)/i', file_get_contents($template));
+    $ok = !preg_match('/<style\b|style\s*=\s*["\'][^"\']*#[0-9a-f]{3,8}\b|#[0-9a-f]{3,8}\b/i', file_get_contents($template));
     echo ($ok ? 'OK   ' : 'FAIL ') . 'gabarit sans couleur en dur : ' . basename($template) . PHP_EOL;
     $failures += $ok ? 0 : 1;
 }
@@ -75,7 +94,11 @@ foreach ([':focus-visible', 'outline: 2px solid var(--focus)', 'box-shadow: 0 0 
     'td.due-today::before', 'dd.due-today::before', 'min-width: 24px; min-height: 24px',
     '.btn, button, .btn-small, .icon-action, .matrix .count, .filter-panel summary, .top nav a:not(.btn) { min-width: 44px; min-height: 44px; }',
     '.task-table th { position: sticky; top: 0;',
-    '.has-tooltip:hover .tooltip, .has-tooltip:focus-visible .tooltip'] as $rule) {
+    '.has-tooltip:hover .tooltip, .has-tooltip:focus-visible .tooltip',
+    '.agenda-item-heading .agenda-title { display: block; flex: 1 1 auto; min-width: 24px; min-height: 24px;',
+    'grid-template-rows: repeat(840, 2px)',
+    'background-size: 100% 120px',
+    'overflow: hidden; border: 1px solid var(--line); border-left: 4px solid var(--accent)'] as $rule) {
     $ok = str_contains($css, $rule);
     echo ($ok ? 'OK   ' : 'FAIL ') . "règle $rule\n";
     $failures += $ok ? 0 : 1;

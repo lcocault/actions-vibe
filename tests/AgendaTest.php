@@ -69,7 +69,8 @@ check('tâche et réunion portent une pastille de catégorie', str_contains($bod
     && str_contains($body, 'Réunion · <span class="cat cat-perso icon-indicator has-tooltip" tabindex="0" role="img" aria-label="Perso">')
     && str_contains($body, '<span class="tooltip" aria-hidden="true">Pro</span>')
     && str_contains($body, '<span class="tooltip" aria-hidden="true">Perso</span>'));
-check('plage à cheval et conflit signalés', substr_count($body, 'Tâche à cheval') === 2 && str_contains($body, 'Conflit avec'));
+check('plage à cheval et conflit signalés',
+    substr_count($body, 'href="/tasks/1">Tâche à cheval</a>') === 2 && str_contains($body, 'Conflit avec'));
 check('grille horaire affiche les heures et les éléments hors plage',
     str_contains($body, '07:00') && str_contains($body, '20:00') && str_contains($body, '21:00')
     && str_contains($body, 'Après 21:00') && str_contains($body, 'Avant 07:00'));
@@ -78,6 +79,10 @@ check('élément traversant minuit découpé et annoté',
 check('chevauchements positionnés côte à côte aux heures exactes',
     str_contains($body, 'Chevauchement A</a>') && str_contains($body, 'grid-row: 121 / 181; grid-column: 1')
     && str_contains($body, 'Chevauchement B</a>') && str_contains($body, 'grid-row: 151 / 211; grid-column: 2'));
+check('titre et heure compacts restent accessibles et cliquables',
+    str_contains($body, 'aria-label="Tâche, Chevauchement A, Pro, 01/12 09:00–10:00"')
+    && str_contains($body, 'title="Tâche, Chevauchement A, Pro, 01/12 09:00–10:00"')
+    && str_contains($body, 'class="agenda-title" href="/tasks/8">Chevauchement A</a>'));
 check('bornes de période incluses et intervalles adjacents exclus',
     str_contains($body, 'Borne début') && !str_contains($body, 'Borne fin') && !str_contains($body, 'Adjacent début')
     && str_contains($body, 'Borne réunion') && !str_contains($body, 'Adjacent réunion'));

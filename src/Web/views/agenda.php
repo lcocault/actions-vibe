@@ -37,55 +37,26 @@
                 <div class="agenda-off-hours before" style="grid-column: var(--day-column); grid-row: 2">
                     <strong>Avant 07:00</strong>
                     <?php foreach ($day['beforeItems'] as $entry): ?>
-                        <?php $item = $entry['item']; $isTask = $item['kind'] === 'task'; ?>
-                        <?php $start = $entry['start']; $end = $entry['end']; ?>
-                        <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>">
-                            <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::indicator('cat cat-' . strtolower($item['category']), strtolower($item['category']), $item['category']) ?></span>
-                            <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
-                            <small><?= View::h($start->format('H:i')) ?>–<?= View::h($end->format('H:i')) ?></small>
-                            <?php if ($entry['continuesBeforeDay']): ?><small>Commence avant ce jour</small><?php endif; ?>
-                            <?php if ($entry['continuesAfterDay']): ?><small>Continue le jour suivant</small><?php endif; ?>
-                            <?php if ($isTask && $item['overdue']): ?><small class="overdue">Créneau dépassé</small><?php endif; ?>
-                            <?php if ($item['conflict']): ?><small class="overdue">Conflit avec <?= $isTask ? 'une réunion' : 'une tâche' ?></small><?php endif; ?>
-                        </article>
+                        <?php $itemPlacement = ''; ?>
+                        <?php require __DIR__ . '/_agenda_item.php'; ?>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
             <div class="agenda-timeline" style="--lanes: <?= (int) $day['laneCount'] ?>; grid-column: var(--day-column); grid-row: 3">
                 <?php if ($day['currentMinute'] !== null): ?>
-                    <span class="agenda-now" style="--minute: <?= (int) $day['currentMinute'] ?>" role="img" aria-label="Heure actuelle"></span>
+                    <span class="agenda-now" style="--minute: <?= (int) $day['currentMinute'] * 2 ?>" role="img" aria-label="Heure actuelle"></span>
                 <?php endif; ?>
                 <?php foreach ($day['items'] as $entry): ?>
-                    <?php $item = $entry['item']; $isTask = $item['kind'] === 'task'; ?>
-                    <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>"
-                        style="grid-row: <?= (int) $entry['gridStart'] ?> / <?= (int) $entry['gridEnd'] ?>; grid-column: <?= (int) $entry['lane'] + 1 ?>">
-                        <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::indicator('cat cat-' . strtolower($item['category']), strtolower($item['category']), $item['category']) ?></span>
-                        <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
-                        <small><?= View::h($entry['start']->format('H:i')) ?>–<?= View::h($entry['end']->format('H:i')) ?></small>
-                        <?php if ($entry['continuesBeforeDay']): ?><small>Commence avant ce jour</small><?php endif; ?>
-                        <?php if ($entry['continuesAfterDay']): ?><small>Continue le jour suivant</small><?php endif; ?>
-                        <?php if ($entry['continuesBeforeHours']): ?><small>Commence avant 07:00</small><?php endif; ?>
-                        <?php if ($entry['continuesAfterHours']): ?><small>Continue après 21:00</small><?php endif; ?>
-                        <?php if ($isTask && $item['overdue']): ?><small class="overdue">Créneau dépassé</small><?php endif; ?>
-                        <?php if ($item['conflict']): ?><small class="overdue">Conflit avec <?= $isTask ? 'une réunion' : 'une tâche' ?></small><?php endif; ?>
-                    </article>
+                    <?php $itemPlacement = 'style="grid-row: ' . (int) $entry['gridStart'] . ' / ' . (int) $entry['gridEnd'] . '; grid-column: ' . ((int) $entry['lane'] + 1) . '"'; ?>
+                    <?php require __DIR__ . '/_agenda_item.php'; ?>
                 <?php endforeach; ?>
             </div>
             <?php if ($day['afterItems'] !== []): ?>
                 <div class="agenda-off-hours after" style="grid-column: var(--day-column); grid-row: 4">
                     <strong>Après 21:00</strong>
                     <?php foreach ($day['afterItems'] as $entry): ?>
-                        <?php $item = $entry['item']; $isTask = $item['kind'] === 'task'; ?>
-                        <?php $start = $entry['start']; $end = $entry['end']; ?>
-                        <article class="agenda-item <?= $isTask ? 'task' : 'meeting' ?><?= $item['conflict'] ? ' conflict' : '' ?><?= $isTask && $item['overdue'] ? ' overdue' : '' ?>">
-                            <span class="agenda-label"><?= $isTask ? 'Tâche' : 'Réunion' ?> · <?= View::indicator('cat cat-' . strtolower($item['category']), strtolower($item['category']), $item['category']) ?></span>
-                            <?php if ($isTask): ?><a href="/tasks/<?= (int) $item['id'] ?>"><?= View::h($item['title']) ?></a><?php else: ?><strong><?= View::h($item['title']) ?></strong><?php endif; ?>
-                            <small><?= View::h($start->format('H:i')) ?>–<?= View::h($end->format('H:i')) ?></small>
-                            <?php if ($entry['continuesBeforeDay']): ?><small>Commence avant ce jour</small><?php endif; ?>
-                            <?php if ($entry['continuesAfterDay']): ?><small>Continue le jour suivant</small><?php endif; ?>
-                            <?php if ($isTask && $item['overdue']): ?><small class="overdue">Créneau dépassé</small><?php endif; ?>
-                            <?php if ($item['conflict']): ?><small class="overdue">Conflit avec <?= $isTask ? 'une réunion' : 'une tâche' ?></small><?php endif; ?>
-                        </article>
+                        <?php $itemPlacement = ''; ?>
+                        <?php require __DIR__ . '/_agenda_item.php'; ?>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
